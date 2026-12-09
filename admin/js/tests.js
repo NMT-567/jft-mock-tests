@@ -149,7 +149,7 @@ function buildShareLink(test) {
   if (SHARE_WORKER_URL) {
     return `${SHARE_WORKER_URL.replace(/\/$/, "")}/?t=${encodeURIComponent(test.id)}`;
   }
-  return new URL(`../exam.html?testId=${encodeURIComponent(test.id)}`, window.location.href).href;
+  return new URL(`../exam.html?testId=${encodeURIComponent(test.id)}&v=2`, window.location.href).href;
 }
 
 function openShareDialog(test) {
