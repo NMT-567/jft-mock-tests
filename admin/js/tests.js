@@ -5,7 +5,7 @@
  * itself happens from editor.html (see admin/js/publish.js) — this page
  * only manages status of what's already there and previews it.
  */
-import { requireAdminSession } from "./adminAuth.js?v=1";
+import { requireAdminSession } from "./adminAuth.js?v=2";
 import { supabase } from "../../js/supabaseClient.js?v=1";
 import { listSupabaseTests, setTestStatus, deleteSupabaseTest } from "./publish.js?v=5";
 import { hidePageLoader, initThemeToggle, stampYear } from "../../js/utils.js?v=6";
@@ -138,6 +138,15 @@ function render() {
  * or straight into the exam if everything checks out).
  */
 function buildShareLink(test) {
+  // When the link-preview Worker (cloudflare/share-worker.js) is deployed,
+  // paste its address here, e.g. "https://share.nihongomocktest.com".
+  // Links then show the TEST NAME in WhatsApp/Messenger previews and send
+  // real visitors on to the same exam.html page below. Left empty, this
+  // falls back to the direct exam.html link exactly as before.
+  const SHARE_WORKER_URL = "https://nmt-share.sumanray445566.workers.dev/";
+  if (SHARE_WORKER_URL) {
+    return `${SHARE_WORKER_URL.replace(/\/$/, "")}/?t=${encodeURIComponent(test.id)}`;
+  }
   return new URL(`../exam.html?testId=${encodeURIComponent(test.id)}`, window.location.href).href;
 }
 
