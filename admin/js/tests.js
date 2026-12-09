@@ -103,6 +103,7 @@ function render() {
         <span style="color:${statusColor}; font-weight:600; text-transform:capitalize;">${test.status}</span>
       </td>
       <td style="padding:10px 8px; display:flex; gap:6px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary btn-sm copy-link-btn">Copy Link</button>
         <button type="button" class="btn btn-secondary btn-sm share-btn">Share Link</button>
         <button type="button" class="btn btn-secondary btn-sm preview-btn">Preview</button>
         <button type="button" class="btn btn-secondary btn-sm preview-as-btn">Preview as User</button>
@@ -113,6 +114,7 @@ function render() {
       </td>
     `;
 
+    tr.querySelector(".copy-link-btn").addEventListener("click", () => copyLinkDirect(test));
     tr.querySelector(".share-btn").addEventListener("click", () => openShareDialog(test));
     tr.querySelector(".preview-btn").addEventListener("click", () => {
       window.open(`../exam.html?testId=${encodeURIComponent(test.id)}&preview=1`, "_blank");
@@ -158,6 +160,26 @@ function openShareDialog(test) {
   els.shareDialog.showModal();
   els.shareLinkInput.focus();
   els.shareLinkInput.select();
+}
+
+/**
+ * One-click copy straight from the table row — no dialog. If the browser
+ * blocks clipboard access, falls back to opening the Share dialog with
+ * the link already selected so it can still be copied by hand.
+ */
+async function copyLinkDirect(test) {
+  const link = buildShareLink(test);
+  try {
+    await navigator.clipboard.writeText(link);
+    showToast(
+      test.status === "published"
+        ? `Link copied: ${test.title}`
+        : `Link copied, but "${test.title}" is not published yet`,
+      test.status === "published" ? "success" : "error"
+    );
+  } catch (err) {
+    openShareDialog(test);
+  }
 }
 
 async function copyShareLink() {
