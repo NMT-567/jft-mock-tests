@@ -2,7 +2,25 @@
 
 .review-topbar-actions { display: flex; align-items: center; gap: 10px; }
 
+/* Keeps content clear of the new fixed .bottom-nav (same pattern as
+   .exam-body in css/exam.css — same --bottom-nav-height token). */
+.review-body { padding-bottom: calc(var(--bottom-nav-height) + 12px); }
+
+.review-progress-row { display: flex; justify-content: center; margin-bottom: 14px; }
+
+/* One GROUP (one or more questions sharing a passage/audio/image) shown
+   per screen now, not the whole attempt scrolled at once — see
+   js/review.js's buildReviewPages(). A multi-question group's own
+   questions still stack and scroll together within this one page. */
 .review-list { display: flex; flex-direction: column; gap: 18px; zoom: var(--exam-zoom); }
+
+/* Shown once above a multi-question group's questions, instead of once
+   per question — the passage text is identical for every question in
+   the group, so repeating it per-card (the old single flat list did,
+   harmlessly, since the questions already weren't visually separated
+   into pages) would now read as a copy-paste error once they're on the
+   same, otherwise-distinct screen. */
+.review-group-passage { margin-bottom: 4px; }
 
 .review-item {
   padding: 24px;
@@ -105,3 +123,31 @@
     color: #000;
   }
 }
+
+/* ---- Exam-style review: states layered on the exam's own .option-item cards ---- */
+.review-section-label {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-primary);
+  background: var(--color-primary-light);
+  padding: 4px 12px;
+  border-radius: 999px;
+  align-self: flex-start;
+}
+.question-header-actions .review-item-badge { margin-right: 8px; }
+.option-item.review-correct {
+  border-color: var(--color-success);
+  background: var(--color-success-light);
+  box-shadow: 0 0 0 1px var(--color-success) inset;
+}
+.option-item.review-wrong {
+  border-color: var(--color-danger);
+  background: var(--color-danger-light);
+  box-shadow: 0 0 0 1px var(--color-danger) inset;
+}
+.option-item.review-correct .review-option-tag { color: var(--color-success); }
+.option-item.review-wrong .review-option-tag { color: var(--color-danger); }
+.option-item .review-option-tag { flex-shrink: 0; text-align: right; }
+.option-item input[type="radio"]:disabled { cursor: default; }
+.option-item label { cursor: default; }

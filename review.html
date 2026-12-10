@@ -7,7 +7,7 @@
 <link rel="icon" href="assets/icons/logo.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="css/style.css?v=9" />
 <link rel="stylesheet" href="css/exam.css?v=20" />
-<link rel="stylesheet" href="css/review.css?v=7" />
+<link rel="stylesheet" href="css/review.css?v=9" />
 <link rel="stylesheet" href="css/responsive.css?v=6" />
 </head>
 <body class="review-body">
@@ -47,8 +47,30 @@
   </div>
 
   <main class="container review-main security-protected-content">
+    <!-- Mirrors exam.html's own "Question X / Y" progress text styling —
+         shows the range of questions on the CURRENT page (a group page can
+         hold more than one). -->
+    <div class="review-progress-row">
+      <span class="exam-progress-text" id="reviewProgressText">Question 1 of 1</span>
+    </div>
     <div class="review-list" id="reviewList"></div>
   </main>
+
+  <!-- FIXED BOTTOM NAVIGATION — same markup/classes as exam.html's own
+       .bottom-nav (already styled via css/exam.css, already loaded on this
+       page), moving between GROUP PAGES one at a time rather than scrolling
+       through every question at once. A standalone question is simply a
+       1-question page, same as during the exam itself. -->
+  <nav class="bottom-nav no-print" aria-label="Review navigation">
+    <button type="button" class="bottom-nav-btn" id="reviewPrevBtn" aria-label="Previous group">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      <span>Previous</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" id="reviewNextBtn" aria-label="Next group">
+      <span>Next</span>
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+    </button>
+  </nav>
 
   <!-- FULLSCREEN REQUIREMENT — same reused pattern as exam.html's examFullscreenModal (own ids/copy, same .exam-security-modal styling from css/exam.css so nothing is duplicated). Shown before the review content is usable, and again if fullscreen is exited while reviewing. -->
   <dialog id="reviewFullscreenModal" class="modal exam-security-modal" aria-labelledby="reviewFullscreenTitle" aria-describedby="reviewFullscreenText" aria-modal="true">
@@ -69,6 +91,6 @@
     <p>&copy; 2026 NihongoMockTest. All rights reserved.</p>
   </footer>
 
-  <script type="module" src="js/review.js?v=17"></script>
+  <script type="module" src="js/review.js?v=20"></script>
 </body>
 </html>

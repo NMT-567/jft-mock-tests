@@ -3,16 +3,21 @@
  * Controller for review.html — displays every question with the student's
  * answer, correct answer, explanation, and supports filter + search.
  */
-import { loadResult } from "./storage.js?v=8";
+import { loadResult } from "./storage.js?v=9";
 import { supabase } from "./supabaseClient.js?v=1";
 import { requireAuth } from "./auth.js?v=5";
-import { hidePageLoader, initThemeToggle, renderRichText, escapeHtml, getQueryParam, initPinchZoom } from "./utils.js?v=6";
+import { hidePageLoader, initThemeToggle, getQueryParam, initPinchZoom } from "./utils.js?v=6";
+import { loadTest } from "./loader.js?v=9";
+import { buildSharedBlock, buildQuestionBlock } from "./groupRenderer.js?v=8";
 import { initContentProtection, initFullscreenGuard } from "./security.js?v=5";
 
 const els = {
   darkModeToggle: document.getElementById("darkModeToggle"),
   reviewList: document.getElementById("reviewList"),
   reviewMain: document.querySelector(".review-main"),
+  reviewProgressText: document.getElementById("reviewProgressText"),
+  reviewPrevBtn: document.getElementById("reviewPrevBtn"),
+  reviewNextBtn: document.getElementById("reviewNextBtn"),
   reviewFullscreenModal: document.getElementById("reviewFullscreenModal"),
   reviewFullscreenText: document.getElementById("reviewFullscreenText"),
   reviewFullscreenError: document.getElementById("reviewFullscreenError"),
@@ -25,6 +30,8 @@ const els = {
 
 let result = null;
 let reviewFullscreenGuard = null;
+let reviewPages = []; // see buildReviewPages() — one entry per GROUP, mirrors loader.js's own `pages`
+let currentPageIndex = 0;
 
 async function init() {
   initThemeToggle(els.darkModeToggle);
@@ -44,7 +51,7 @@ async function init() {
   }
 
   bindEvents();
-  renderList();
+  await renderList();
   if (els.reviewMain) initContentProtection(els.reviewMain);
   applyReviewZoom();
   ensureReviewFullscreen();
@@ -64,6 +71,8 @@ function bindEvents() {
   els.reviewFullscreenBtn.addEventListener("click", handleReviewFullscreenClick);
   els.reviewZoomOutBtn.addEventListener("click", zoomOutReview);
   els.reviewZoomInBtn.addEventListener("click", zoomInReview);
+  els.reviewPrevBtn.addEventListener("click", goPrevPage);
+  els.reviewNextBtn.addEventListener("click", goNextPage);
 }
 
 /* =========================================================
@@ -188,86 +197,247 @@ function updateZoomModeForFullscreen() {
 document.addEventListener("fullscreenchange", updateZoomModeForFullscreen);
 updateZoomModeForFullscreen();
 
-function renderList() {
+/**
+ * REVIEW = THE EXAM, READ-ONLY.
+ *
+ * Each review page is rendered with the exact same shared renderer the
+ * live exam uses (groupRenderer.js's buildSharedBlock + buildQuestionBlock),
+ * so passages, listening audio, conversations, images, cards and option
+ * styling look identical to what the student saw during the test. A
+ * page is one GROUP, same as the exam: a standalone question is a
+ * 1-question page, a passage/listening/conversation group shows all its
+ * questions together on one scrolling page.
+ *
+ * Where the page structure comes from, in order of preference:
+ *   1. The real test content (loader.js's `pages`) — exact group
+ *      boundaries and shared blocks, including conversation text that
+ *      stored results never carried. Only trusted if EVERY stored answer
+ *      matches a question in it; if the test was edited/republished
+ *      since this attempt, it silently falls through to #2 rather than
+ *      showing a mismatched review.
+ *   2. The stored result itself (`result.answers`), regrouped — see
+ *      buildPagesFromAnswers().
+ * The student's answer, the correct answer and the explanation ALWAYS
+ * come from the stored attempt, never from current test content.
+ */
+async function buildReviewPages(answers) {
+  return (await buildPagesFromTest(answers)) || buildPagesFromAnswers(answers);
+}
+
+async function buildPagesFromTest(answers) {
+  if (!result?.testId) return null;
+  try {
+    const test = await loadTest(result.testId);
+    const answerById = new Map();
+    answers.forEach((a) => a.questionId && answerById.set(a.questionId, a));
+    if (answerById.size !== answers.length) return null; // some answers lack an id — can't match reliably
+
+    let matched = 0;
+    const pages = [];
+    test.pages.forEach((group) => {
+      const items = [];
+      group.questions.forEach((q) => {
+        const answer = answerById.get(q.id);
+        if (!answer) return;
+        const entry = test.questionIndex.find((e) => e.id === q.id);
+        matched += 1;
+        items.push({ q, order: entry ? entry.order : matched, answer });
+      });
+      if (items.length) pages.push({ group, items });
+    });
+    if (matched !== answers.length) return null; // test changed since this attempt
+    return pages;
+  } catch (err) {
+    console.warn("review: could not load test content, using stored answers instead", err);
+    return null;
+  }
+}
+
+/**
+ * Fallback: rebuild pages from the flat stored answers. The stored result
+ * has no group id, only each answer's groupType plus whichever shared
+ * fields (passage/audio/image) it carries — and detailedAnswers is
+ * written in strict section→group→question order (submit-attempt/
+ * index.ts), so one group's questions are always consecutive. A
+ * "single" answer is always its own page; for any other groupType,
+ * consecutive answers sharing groupType + passage + audio + image +
+ * section are one page.
+ *
+ * KNOWN LIMITATIONS (fallback only): two different back-to-back groups of
+ * one type that happen to share identical passage/audio/image would be
+ * merged into one page, and conversation text (not stored in results)
+ * can't be shown. No answer data is ever lost or altered by either.
+ */
+function buildPagesFromAnswers(answers) {
+  const pages = [];
+  let current = null;
+  answers.forEach((answer, index) => {
+    const isGrouped = answer.groupType && answer.groupType !== "single";
+    const key = isGrouped
+      ? [answer.groupType, answer.passage || "", answer.audioUrl || "", answer.imageUrl || "", answer.sectionTitle || ""].join("|")
+      : null;
+
+    const q = {
+      id: answer.questionId || `review-q-${index}`,
+      question: answer.question,
+      options: answer.options || [],
+      marks: answer.marks,
+      imageUrl: isGrouped ? answer.imageUrl : undefined,
+      audioUrl: isGrouped ? answer.audioUrl : undefined,
+    };
+    const item = { q, order: answer.order ?? index + 1, answer };
+
+    if (isGrouped && current && current.key === key) {
+      current.items.push(item);
+    } else {
+      current = {
+        key,
+        group: {
+          type: answer.groupType || "single",
+          title: "",
+          passageText: answer.passage || "",
+          imageUrl: isGrouped ? null : answer.imageUrl,
+          audioUrl: isGrouped ? null : answer.audioUrl,
+          sectionTitle: answer.sectionTitle,
+        },
+        items: [item],
+      };
+      pages.push(current);
+    }
+  });
+  return pages;
+}
+
+async function renderList() {
   if (!result.answers || result.answers.length === 0) {
     els.reviewList.innerHTML = `<div class="review-empty">No questions found for this attempt.</div>`;
+    els.reviewProgressText.textContent = "";
+    els.reviewPrevBtn.disabled = true;
+    els.reviewNextBtn.disabled = true;
     return;
   }
 
-  els.reviewList.innerHTML = result.answers.map((answer, index) => renderReviewItem(answer, index)).join("");
+  reviewPages = await buildReviewPages(result.answers);
+  currentPageIndex = 0;
+  renderCurrentPage();
 }
 
-function renderReviewItem(answer, index) {
-  // answer.order is not currently present on stored results (the
-  // submit-attempt Edge Function's detailedAnswers never set it) — this
-  // was the cause of "Qundefined". Falling back to the item's own
-  // position (index+1) is safe: detailedAnswers is always built by
-  // iterating sections→groups→questions in the test's fixed array
-  // order, the exact same traversal loader.js uses for its own
-  // order:globalIndex+1 numbering during the exam — so index+1 here
-  // matches the question number the student actually saw.
-  const questionNumber = answer.order ?? index + 1;
-  const statusClass = answer.givenOption === null ? "skipped" : answer.isCorrect ? "correct" : "wrong";
-  const statusLabel = answer.givenOption === null ? "Skipped" : answer.isCorrect ? "Correct" : "Wrong";
+function renderCurrentPage() {
+  const page = reviewPages[currentPageIndex];
+  if (!page) return;
 
-  const passageHtml = answer.passage
-    ? `<div class="review-passage">${renderRichText(answer.passage)}</div>`
-    : "";
+  els.reviewList.innerHTML = "";
 
-  const imageHtml = answer.imageUrl
-    ? `<div class="review-image"><img src="${escapeHtml(answer.imageUrl)}" alt="Question illustration" loading="lazy" /></div>`
-    : "";
+  const sectionTitle = page.group.sectionTitle || page.items[0].answer.sectionTitle;
+  if (sectionTitle) {
+    const label = document.createElement("div");
+    label.className = "review-section-label";
+    label.textContent = sectionTitle;
+    els.reviewList.appendChild(label);
+  }
 
-  const audioHtml = answer.audioUrl
-    ? `<audio class="review-audio" controls controlslist="nodownload" disableremoteplayback preload="none" src="${escapeHtml(answer.audioUrl)}"></audio>`
-    : "";
+  const sharedBlock = buildSharedBlock(page.group);
+  if (sharedBlock) els.reviewList.appendChild(sharedBlock);
 
-  const optionsHtml = answer.options
-    .filter((option) => (option || "").trim() !== "")
-    .map((option) => {
-      const isCorrectOption = option === answer.correctOption;
-      const isGivenOption = option === answer.givenOption;
-      let cls = "review-option";
-      let tag = "";
-      if (isCorrectOption) {
-        cls += " is-correct";
-        tag = "Correct Answer";
-      } else if (isGivenOption && !isCorrectOption) {
-        cls += " is-wrong";
-        tag = "Your Answer";
-      }
-      return `<div class="${cls}"><span>${escapeHtml(option)}</span>${tag ? `<span class="review-option-tag">${tag}</span>` : ""}</div>`;
-    })
-    .join("");
+  const list = document.createElement("div");
+  list.className = "question-block-list";
+  page.items.forEach(({ q, order, answer }) => {
+    // Everything about the ATTEMPT (wording shown, options, right answer,
+    // explanation, marks) comes from what was stored when it was
+    // submitted; only media falls back to the live content, since older
+    // stored results predate per-question media being saved.
+    const reviewQ = {
+      ...q,
+      text: undefined,
+      question: answer.question ?? q.question ?? q.text,
+      options: answer.options ?? q.options,
+      correctOption: answer.correctOption,
+      explanation: answer.explanation,
+      marks: answer.marks ?? q.marks,
+      imageUrl: q.imageUrl || answer.imageUrl || undefined,
+      audioUrl: q.audioUrl || answer.audioUrl || undefined,
+    };
+    const group = page.group.type === "single"
+      ? { ...page.group, imageUrl: page.group.imageUrl || answer.imageUrl, audioUrl: page.group.audioUrl || answer.audioUrl }
+      : page.group;
+    const card = buildQuestionBlock(reviewQ, order, group, { readOnly: true });
+    decorateReviewCard(card, answer);
+    list.appendChild(card);
+  });
+  els.reviewList.appendChild(list);
 
-  const explanationHtml = answer.explanation
-    ? `<div class="review-explanation"><strong>Explanation:</strong> ${renderRichText(answer.explanation)}</div>`
-    : "";
+  updateReviewNav();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
 
-  const bookmarkTag = answer.bookmarked ? `<span class="review-item-tag">Bookmarked</span>` : "";
-  // sectionTitle is already on every stored answer (submit-attempt's
-  // computeResult() sets it per-question) — just wasn't rendered here before.
-  const sectionHtml = answer.sectionTitle
-    ? `<span class="review-item-section">${escapeHtml(answer.sectionTitle)}</span>`
-    : "";
+/**
+ * buildQuestionBlock's readOnly mode only knows "mark the correct option";
+ * a review also has to show what the student picked. Layered on top here
+ * (rather than changing the shared renderer, which the exam and admin
+ * preview also use): a Correct/Wrong/Skipped pill in the card header,
+ * green for the right option, red for a wrong pick, plus a text tag so
+ * colour is never the only signal.
+ */
+function decorateReviewCard(card, answer) {
+  const given = answer.givenOption ?? null;
+  const status = given === null ? "skipped" : answer.isCorrect ? "correct" : "wrong";
+  const statusLabel = given === null ? "Skipped" : answer.isCorrect ? "Correct" : "Wrong";
 
-  return `
-    <article class="card review-item">
-      <div class="review-item-header">
-        <div class="review-item-header-left">
-          <span class="review-item-badge ${statusClass}">Q${questionNumber} · ${statusLabel}</span>
-          ${sectionHtml}
-        </div>
-        <div class="review-item-tags">${bookmarkTag}</div>
-      </div>
-      ${passageHtml}
-      <div class="review-question-text">${renderRichText(answer.question)}</div>
-      ${imageHtml}
-      ${audioHtml}
-      <div class="review-options">${optionsHtml}</div>
-      ${explanationHtml}
-    </article>
-  `;
+  const pill = document.createElement("span");
+  pill.className = `review-item-badge ${status}`;
+  pill.textContent = statusLabel;
+  const actions = card.querySelector(".question-header-actions");
+  if (actions) actions.insertBefore(pill, actions.firstChild);
+
+  card.querySelectorAll(".option-item").forEach((item) => {
+    const input = item.querySelector("input");
+    const labelText = item.querySelector("label")?.textContent ?? "";
+    const isCorrectOption = labelText === answer.correctOption;
+    const isGivenOption = given !== null && labelText === given;
+
+    item.classList.remove("selected"); // readOnly mode pre-marks the correct one as "selected"
+    if (input) input.checked = isGivenOption;
+
+    let tag = "";
+    if (isCorrectOption) {
+      item.classList.add("review-correct");
+      tag = isGivenOption ? "Your Answer · Correct" : "Correct Answer";
+    } else if (isGivenOption) {
+      item.classList.add("review-wrong");
+      tag = "Your Answer";
+    }
+    if (tag) {
+      const tagEl = document.createElement("span");
+      tagEl.className = "review-option-tag";
+      tagEl.textContent = tag;
+      item.appendChild(tagEl);
+    }
+  });
+}
+
+function updateReviewNav() {
+  const page = reviewPages[currentPageIndex];
+  const first = page.items[0].order;
+  const last = page.items[page.items.length - 1].order;
+  const totalQuestions = result.answers.length;
+  els.reviewProgressText.textContent = first === last
+    ? `Question ${first} of ${totalQuestions}`
+    : `Questions ${first}-${last} of ${totalQuestions}`;
+
+  els.reviewPrevBtn.disabled = currentPageIndex === 0;
+  els.reviewNextBtn.disabled = currentPageIndex === reviewPages.length - 1;
+}
+
+function goPrevPage() {
+  if (currentPageIndex === 0) return;
+  currentPageIndex -= 1;
+  renderCurrentPage();
+}
+
+function goNextPage() {
+  if (currentPageIndex >= reviewPages.length - 1) return;
+  currentPageIndex += 1;
+  renderCurrentPage();
 }
 
 init();
