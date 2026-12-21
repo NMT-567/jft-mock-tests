@@ -165,9 +165,13 @@ async function showPastResultsIfDone(profile, testId) {
     console.warn("Past-results lookup failed — starting the exam normally", err);
     return false;
   }
-  if (rows.some((r) => r.status === "in_progress")) return false; // resume flow handles it
+  // Only the LATEST attempt decides: if it is still open, the normal
+  // resume flow handles it. Older unfinished attempts (e.g. left behind
+  // by "Start from Beginning", or a test opened and closed before a later
+  // finished attempt) must not hide the student's results.
+  const latest = rows[0];
+  if (!latest || latest.status !== "submitted") return false;
   const done = rows.filter((r) => r.status === "submitted");
-  if (!done.length) return false;
 
   const scoreText = (r) => {
     const res = r.result || {};
