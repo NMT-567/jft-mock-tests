@@ -142,6 +142,106 @@ function escapeHtmlText(v) {
   return String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+/**
+ * Shared-link visitors who already completed this test see their past
+ * results (with View result / Take test again) instead of a new exam.
+ * Returns true when the screen was shown. Any lookup error → false, so
+ * the normal exam start runs exactly as before.
+ */
+async function showPastResultsIfDone(profile, testId) {
+  let rows = [];
+  try {
+    const { supabase } = await import("./supabaseClient.js?v=1");
+    const { data, error } = await supabase
+      .from("test_attempts")
+      .select("id, status, submitted_at, result")
+      .eq("user_id", profile.id)
+      .eq("test_id", testId)
+      .eq("is_admin_preview", false)
+      .order("started_at", { ascending: false });
+    if (error) throw error;
+    rows = data || [];
+  } catch (err) {
+    console.warn("Past-results lookup failed — starting the exam normally", err);
+    return false;
+  }
+  if (rows.some((r) => r.status === "in_progress")) return false; // resume flow handles it
+  const done = rows.filter((r) => r.status === "submitted");
+  if (!done.length) return false;
+
+  const scoreText = (r) => {
+    const res = r.result || {};
+    const rs = res.resultSettings || {};
+    const score = typeof res.finalScore === "number" ? res.finalScore : res.marksScored;
+    if (score == null) return "—";
+    if (rs.scoreUnit === "%") return `${score}%`;
+    const max = typeof rs.maxScore === "number" ? rs.maxScore : res.totalMarks;
+    return max != null ? `${score} / ${max}` : String(score);
+  };
+  const dateText = (iso) => {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) +
+      " · " + d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  };
+  const title = done[0].result?.testTitle || test?.title || "Mock Test";
+  const total = done.length;
+
+  const wrap = document.createElement("div");
+  wrap.className = "past-results-screen";
+  wrap.innerHTML = `
+    <style>
+      .past-results-screen{position:fixed;inset:0;z-index:9999;overflow:auto;background:var(--color-bg,#f4f6fb);
+        display:flex;justify-content:center;padding:28px 14px;font-family:inherit;color:var(--color-text,#111827)}
+      .pr-card{width:100%;max-width:520px;align-self:flex-start;background:var(--color-surface,#fff);border-radius:18px;
+        box-shadow:0 8px 30px rgba(15,23,42,.10);padding:26px 20px;animation:prIn .35s ease-out}
+      @keyframes prIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+      .pr-icon{width:56px;height:56px;border-radius:50%;margin:0 auto 12px;display:grid;place-items:center;
+        background:#dcfce7;color:#16a34a;font-size:28px;font-weight:700}
+      .pr-card h1{font-size:1.25rem;text-align:center;margin:0 0 4px}
+      .pr-sub{text-align:center;color:var(--color-text-muted,#6b7280);margin:0 0 18px;font-size:.95rem}
+      .pr-row{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--color-border,#e5e7eb);
+        border-radius:12px;margin-bottom:10px}
+      .pr-row .pr-info{flex:1;min-width:0}
+      .pr-score{font-weight:700;font-size:1.05rem}
+      .pr-date{color:var(--color-text-muted,#6b7280);font-size:.82rem}
+      .pr-tag{font-size:.75rem;font-weight:700;padding:3px 8px;border-radius:999px;margin-left:6px}
+      .pr-pass{background:#dcfce7;color:#15803d}.pr-fail{background:#fee2e2;color:#b91c1c}
+      .pr-btn{display:inline-block;padding:9px 14px;border-radius:10px;text-decoration:none;font-weight:600;
+        font-size:.9rem;border:0;cursor:pointer;white-space:nowrap}
+      .pr-view{background:#e0e7ff;color:#3730a3}
+      .pr-main{display:block;width:100%;margin-top:14px;padding:13px;background:#2563eb;color:#fff;font-size:1rem}
+      .pr-latest{font-size:.72rem;color:#2563eb;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+    </style>
+    <div class="pr-card">
+      <div class="pr-icon">✓</div>
+      <h1>${escapeHtmlText(title)}</h1>
+      <p class="pr-sub">You have already completed this test${total > 1 ? ` ${total} times` : ""}.</p>
+      ${done.map((r, i) => `
+        <div class="pr-row">
+          <div class="pr-info">
+            ${i === 0 ? `<div class="pr-latest">Latest</div>` : ""}
+            <div class="pr-score">${escapeHtmlText(scoreText(r))}${
+              typeof r.result?.passed === "boolean"
+                ? `<span class="pr-tag ${r.result.passed ? "pr-pass" : "pr-fail"}">${r.result.passed ? "PASS" : "FAIL"}</span>`
+                : ""}</div>
+            <div class="pr-date">${escapeHtmlText(dateText(r.submitted_at))}</div>
+          </div>
+          <a class="pr-btn pr-view" href="result.html?attemptId=${encodeURIComponent(r.id)}">View result</a>
+        </div>`).join("")}
+      <button type="button" class="pr-btn pr-main" id="prRetakeBtn">Take test again</button>
+    </div>`;
+  document.body.appendChild(wrap);
+  wrap.querySelector("#prRetakeBtn").addEventListener("click", () => {
+    clearSession();
+    const url = new URL(window.location.href);
+    url.searchParams.set("retake", "1");
+    window.location.href = url.pathname.split("/").pop() + url.search;
+  });
+  hidePageLoader();
+  return true;
+}
+
 async function init() {
   initThemeToggle(els.examDarkModeToggle);
   const params = new URLSearchParams(window.location.search);
@@ -201,6 +301,15 @@ async function init() {
   // shared/direct exam link always start at question 1 on a retry,
   // instead of silently resuming stale localStorage progress from a
   // completed or long-abandoned attempt.
+  // Opened from a shared link (?from=share) by a student who has already
+  // finished this test and has nothing in progress → show their past
+  // results instead of starting a new attempt. "Take test again" reloads
+  // with &retake=1, which skips this check.
+  if (profile && !isAnyAdminPreview && params.get("from") === "share" && params.get("retake") !== "1") {
+    const shown = await showPastResultsIfDone(profile, testId);
+    if (shown) return;
+  }
+
   let attemptResumed = false;
   if (profile) {
     // testId here is the URL param (the REAL Supabase UUID) — NOT

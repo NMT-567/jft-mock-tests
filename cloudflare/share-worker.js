@@ -28,8 +28,32 @@
  *                      https://nmt-567.github.io/jft-mock-tests
  *   PROXY_SITE         optional. Set to "off" to go back to the old
  *                      behaviour (redirect people to SITE_URL itself).
+ *   MAIN_SITE_URL      optional. Where every NON-exam address on this
+ *                      domain is sent. Default https://nihongomocktest.com
+ *   EXAM_ONLY          optional. Set to "off" to let every page of the
+ *                      site open on this domain again (dashboard, admin…).
+ *
+ * EXAM-ONLY DOMAIN: this domain only serves the shared-exam journey —
+ * share link → login → exam → result → review (+ the files those pages
+ * load). Anything else (home page, dashboard, admin, other pages) is
+ * redirected to MAIN_SITE_URL.
  */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Pages a shared-link student needs. Everything else that is a page
+// (ends in .html, or is a folder like "/" or "/admin/") is sent away.
+const EXAM_PAGES = new Set(["/exam.html", "/login.html", "/result.html", "/review.html", "/access-denied.html"]);
+// Folders that are never served on this domain, even their files.
+const BLOCKED_PREFIXES = ["/admin", "/supabase/", "/cloudflare/", "/.git"];
+
+function isAllowedOnExamDomain(pathname) {
+  const path = pathname.toLowerCase();
+  if (BLOCKED_PREFIXES.some((p) => path === p || path.startsWith(p.endsWith("/") ? p : p + "/") || path.startsWith(p + "."))) return false;
+  if (EXAM_PAGES.has(path)) return true;
+  const last = path.split("/").pop();
+  if (!last || last.endsWith(".html") || last.endsWith(".htm") || !last.includes(".")) return false; // other pages / folders
+  return true; // css, js, images, audio, fonts, manifest, service worker…
+}
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -55,6 +79,11 @@ export default {
       // Old behaviour: anything that isn't a share link goes to the site.
       return Response.redirect(upstream || "/", 302);
     }
+    const examOnly = String(env.EXAM_ONLY || "").toLowerCase() !== "off";
+    if (examOnly && !isAllowedOnExamDomain(url.pathname)) {
+      const mainSite = (env.MAIN_SITE_URL || "https://nihongomocktest.com").replace(/\/$/, "");
+      return Response.redirect(mainSite + "/", 302);
+    }
     return proxyToSite(request, url, upstream);
   },
 };
@@ -63,7 +92,9 @@ export default {
    1. Share links
    --------------------------------------------------------------- */
 async function shareLink(request, env, url, testId, publicBase) {
-  const target = `${publicBase}/exam.html?testId=${encodeURIComponent(testId)}`;
+  // from=share lets the exam page show past results to a student who
+  // already finished this test (instead of silently starting a new one).
+  const target = `${publicBase}/exam.html?testId=${encodeURIComponent(testId)}&from=share`;
 
   // Real browsers announce themselves with Sec-Fetch-Dest: document
   // (previewer bots don't send it) → plain 302. Everyone else gets the
