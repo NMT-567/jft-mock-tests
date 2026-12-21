@@ -9,6 +9,7 @@
 import { renderRichText, escapeHtml } from "./utils.js?v=6";
 import { applyFurigana } from "./furigana.js?v=1";
 import { buildExplanationCard } from "./explanationCard.js?v=1";
+import { enableMediaRetry } from "./mediaRetry.js?v=1";
 
 /** Build the shared passage/conversation/media block for a group, or null for "single". */
 export function buildSharedBlock(group) {
@@ -74,6 +75,8 @@ export function buildSharedBlock(group) {
 
   // 漢字(かな) -> furigana above the kanji (title, passage, conversation).
   applyFurigana(wrap);
+  // Retry for images/audio on slow connections (auto + tap to retry).
+  enableMediaRetry(wrap);
   return wrap;
 }
 
@@ -211,6 +214,7 @@ export function buildQuestionBlock(q, orderNumber, group, options = {}) {
   // value keeps the original string), so this can't break answers.
   applyFurigana(text);
   applyFurigana(optionsList);
+  enableMediaRetry(card);
 
   if (readOnly && q.explanation) {
     // Structured card: English / नेपाली parts, term list, furigana.
