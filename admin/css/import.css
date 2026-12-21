@@ -165,3 +165,8 @@
 .bulk-done-list li { display: flex; justify-content: space-between; gap: 12px; }
 .bulk-done-list a { font-weight: 700; }
 .modal-actions.import-actions { flex-wrap: wrap; }
+
+/* Folder / time / pass-marks row on Merge + Bulk */
+.merge-fields-3 { grid-template-columns: 2fr 1fr 1fr; margin-top: 14px; }
+.bulk-fields-hint { margin: 8px 0 0; font-size: 0.8rem; }
+@media (max-width: 600px) { .merge-fields-3 { grid-template-columns: 1fr; } }

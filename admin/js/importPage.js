@@ -10,8 +10,9 @@ import { saveDraft, listDrafts } from "./storage.js?v=3";
 import { el, showToast, formatUpdatedAt, generateId } from "./components.js?v=3";
 import { buildImportPlan, commitImportPlan, runIntegrityCheck } from "./importAnalyze.js?v=5";
 import { importDocumentToDraft, importLegacyV1Test } from "./import.js?v=6";
-import { guessSectionName, sortPartsTheoryFirst, guessMergedTitle, totalDuration, mergeSourceTests, mergeDrafts, groupPartsForBulk } from "./importMerge.js?v=2";
-import { isQuizArray, quizArrayToSourceTest } from "./importQuizArray.js?v=1";
+import { guessSectionName, sortPartsTheoryFirst, guessMergedTitle, totalDuration, mergeSourceTests, mergeDrafts, groupPartsForBulk } from "./importMerge.js?v=3";
+import { isQuizArray, quizArrayToSourceTest } from "./importQuizArray.js?v=2";
+import { loadDraft } from "./storage.js?v=3";
 
 const els = {
   darkModeToggle: document.getElementById("darkModeToggle"),
@@ -55,6 +56,13 @@ const els = {
   mergeErrorList: document.getElementById("mergeErrorList"),
   mergeCancelBtn: document.getElementById("mergeCancelBtn"),
   mergeContinueBtn: document.getElementById("mergeContinueBtn"),
+  mergeFolderInput: document.getElementById("mergeFolderInput"),
+  mergeDurationInput: document.getElementById("mergeDurationInput"),
+  mergePassMarksInput: document.getElementById("mergePassMarksInput"),
+  bulkFolderInput: document.getElementById("bulkFolderInput"),
+  bulkDurationInput: document.getElementById("bulkDurationInput"),
+  bulkPassMarksInput: document.getElementById("bulkPassMarksInput"),
+  importFolderOptions: document.getElementById("importFolderOptions"),
 
   bulkDesc: document.getElementById("bulkDesc"),
   bulkSetup: document.getElementById("bulkSetup"),
@@ -226,6 +234,38 @@ function handleJson(json) {
 }
 
 /* =========================================================
+   FOLDER / TIME / PASS MARKS (shared by Merge + Bulk)
+   ========================================================= */
+/** Existing folder names (draft.topic) for the input suggestions. */
+function fillFolderSuggestions() {
+  const names = new Set();
+  Object.keys(listDrafts()).forEach((id) => {
+    const d = loadDraft(id);
+    const t = d && typeof d.topic === "string" ? d.topic.trim() : "";
+    if (t) names.add(t);
+  });
+  els.importFolderOptions.innerHTML = "";
+  [...names].sort((a, b) => a.localeCompare(b)).forEach((n) => els.importFolderOptions.appendChild(el("option", { value: n })));
+}
+
+/** Positive whole number from an input, or null when empty/invalid. */
+function positiveNumber(input) {
+  const v = Number(String(input.value || "").trim());
+  return input.value.trim() !== "" && isFinite(v) && v > 0 ? Math.round(v) : null;
+}
+
+/** Reads folder/time/pass marks. Returns { values, errors }. */
+function readInfoFields(folderInput, durationInput, passMarksInput) {
+  const errors = [];
+  const duration = positiveNumber(durationInput);
+  const passMarks = positiveNumber(passMarksInput);
+  const bad = (input, value) => (input.validity && input.validity.badInput) || (input.value.trim() !== "" && value === null);
+  if (bad(durationInput, duration)) errors.push("Time limit must be a positive number of minutes.");
+  if (bad(passMarksInput, passMarks)) errors.push("Pass marks must be a positive number.");
+  return { values: { topic: folderInput.value.trim(), duration, passMarks }, errors };
+}
+
+/* =========================================================
    MERGE (2+ parts -> one test, one section per part)
    ========================================================= */
 function openMergeStep(parts) {
@@ -241,7 +281,13 @@ function openMergeStep(parts) {
   const looksWarehouse = mergeParts.some((p) => /warehouse|倉庫/i.test(`${p.title} ${p.fileName}`));
   els.mergeCategoryInput.value = firstCategory || (looksWarehouse ? "SSW Warehouse" : "");
   els.mergeErrors.hidden = true;
+  fillFolderSuggestions();
+  els.mergeFolderInput.value = "";
+  els.mergePassMarksInput.value = "";
+  els.mergeDurationInput.value = "";
   renderMergeParts();
+  const total = totalDuration(mergeParts);
+  if (total !== null) els.mergeDurationInput.value = String(total);
   showStep("merge");
 }
 
@@ -304,13 +350,20 @@ function continueMerge() {
   const included = mergeParts.filter((p) => p.include);
 
   if (included.length === 0) { showMergeErrors(["Tick at least one part."]); return; }
+  const info = readInfoFields(els.mergeFolderInput, els.mergeDurationInput, els.mergePassMarksInput);
+  if (info.errors.length > 0) { showMergeErrors(info.errors); return; }
+  const infoOverrides = {
+    ...(info.values.topic ? { topic: info.values.topic } : {}),
+    ...(info.values.duration !== null ? { duration: info.values.duration } : {}),
+    ...(info.values.passMarks !== null ? { passMarks: info.values.passMarks } : {}),
+  };
 
   // Only one part left: import it on its own through the normal flow.
   if (included.length === 1) {
     const p = included[0];
     currentFileName = p.fileName;
     pendingConvertWarnings = p.warnings || [];
-    const overrides = { ...(title ? { title } : {}), ...(categoryName ? { categoryName } : {}) };
+    const overrides = { ...(title ? { title } : {}), ...(categoryName ? { categoryName } : {}), ...infoOverrides };
     handleJson(p.kind === "v2" ? { ...p.json, ...overrides } : { tests: [{ ...p.test, ...overrides }] });
     return;
   }
@@ -329,7 +382,7 @@ function continueMerge() {
   // Best path: every part is the tests[].questions[] source shape ->
   // one merged source document -> the normal Preview step.
   if (included.every((p) => p.kind === "source")) {
-    const merged = mergeSourceTests(included.map((p) => ({ test: p.test, sectionName: p.sectionName })), { title, categoryName });
+    const merged = mergeSourceTests(included.map((p) => ({ test: p.test, sectionName: p.sectionName })), { title, categoryName, ...infoOverrides });
     const plan = buildImportPlan(merged);
     if (!plan.valid) { showMergeErrors(plan.errors); return; }
     included.forEach((p) => (p.warnings || []).forEach((w) => plan.warnings.push(`${p.sectionName} ${w}`)));
@@ -355,7 +408,7 @@ function continueMerge() {
       if (p.kind === "legacy") return { draft: importLegacyV1Test(p.test), sectionName: p.sectionName };
       return { draft: commitImportPlan(plans.get(p), { mode: "new", duplicateResolution: "use-existing" }).draft, sectionName: p.sectionName };
     });
-    mergedDraft = mergeDrafts(drafts, { title, categoryName });
+    mergedDraft = mergeDrafts(drafts, { title, categoryName, ...infoOverrides });
   } catch (err) {
     showMergeErrors([err.message || "Merge failed."]);
     return;
@@ -394,6 +447,10 @@ function openBulkStep(parts, groups) {
   const looksWarehouse = parts.some((p) => /warehouse|倉庫/i.test(`${p.title} ${p.fileName}`));
   els.bulkCategoryInput.value = firstCategory || (looksWarehouse ? "SSW Warehouse" : "");
   els.bulkErrors.hidden = true;
+  fillFolderSuggestions();
+  els.bulkFolderInput.value = "";
+  els.bulkDurationInput.value = "";
+  els.bulkPassMarksInput.value = "";
   els.bulkSetup.hidden = false;
   els.bulkDone.hidden = true;
   renderBulkList();
@@ -436,7 +493,12 @@ function showBulkErrors(errors) {
  * Bank until every test has passed, so a bad file can't leave half an
  * import behind.
  */
-function prepareBulkJobs(categoryName) {
+function prepareBulkJobs(categoryName, info) {
+  const infoOverrides = {
+    ...(info.topic ? { topic: info.topic } : {}),
+    ...(info.duration !== null ? { duration: info.duration } : {}),
+    ...(info.passMarks !== null ? { passMarks: info.passMarks } : {}),
+  };
   const jobs = [];
   const errors = [];
   bulkGroups.forEach((group, i) => {
@@ -446,7 +508,7 @@ function prepareBulkJobs(categoryName) {
     if (!title) { errors.push(`${label}: type a title.`); return; }
     const names = group.parts.map((p) => p.sectionName);
     if (names.some((n, k) => names.indexOf(n) !== k)) { errors.push(`${label}: two parts have the same section name.`); return; }
-    const overrides = { title, ...(categoryName ? { categoryName } : {}) };
+    const overrides = { title, ...(categoryName ? { categoryName } : {}), ...infoOverrides };
 
     if (group.parts.length === 1) {
       const p = group.parts[0];
@@ -461,7 +523,7 @@ function prepareBulkJobs(categoryName) {
     }
 
     if (group.parts.every((p) => p.kind === "source")) {
-      const merged = mergeSourceTests(group.parts.map((p) => ({ test: p.test, sectionName: p.sectionName })), { title, categoryName });
+      const merged = mergeSourceTests(group.parts.map((p) => ({ test: p.test, sectionName: p.sectionName })), { title, categoryName, ...infoOverrides });
       const plan = buildImportPlan(merged);
       if (!plan.valid) { plan.errors.forEach((e) => errors.push(`${label}: ${e}`)); return; }
       jobs.push({ title, kind: "plan", plan });
@@ -475,7 +537,7 @@ function prepareBulkJobs(categoryName) {
       if (!plan.valid) { plan.errors.forEach((e) => errors.push(`${label} (${p.sectionName}): ${e}`)); return; }
       plans.set(p, plan);
     }
-    jobs.push({ title, kind: "mixed", parts: group.parts, plans, meta: { title, categoryName } });
+    jobs.push({ title, kind: "mixed", parts: group.parts, plans, meta: { title, categoryName, ...infoOverrides } });
   });
   return { jobs, errors };
 }
@@ -484,7 +546,9 @@ function runBulkImport() {
   els.bulkErrors.hidden = true;
   const categoryName = els.bulkCategoryInput.value.trim();
   const duplicateResolution = els.bulkDuplicateSelect.value === "create-copy" ? "create-copy" : "use-existing";
-  const { jobs, errors } = prepareBulkJobs(categoryName);
+  const info = readInfoFields(els.bulkFolderInput, els.bulkDurationInput, els.bulkPassMarksInput);
+  if (info.errors.length > 0) { showBulkErrors(info.errors); return; }
+  const { jobs, errors } = prepareBulkJobs(categoryName, info.values);
   if (errors.length > 0) { showBulkErrors(errors); return; }
   if (jobs.length === 0) { showBulkErrors(["Tick at least one test."]); return; }
 

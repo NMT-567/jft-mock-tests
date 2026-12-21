@@ -7,7 +7,7 @@
 <link rel="icon" href="../assets/icons/logo.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="../css/style.css?v=9" />
 <link rel="stylesheet" href="css/style.css?v=5" />
-<link rel="stylesheet" href="css/import.css?v=3" />
+<link rel="stylesheet" href="css/import.css?v=4" />
 <link rel="stylesheet" href="css/responsive.css?v=5" />
 </head>
 <body>
@@ -79,6 +79,21 @@
           </datalist>
         </label>
       </div>
+      <div class="merge-fields merge-fields-3">
+        <label class="merge-field">
+          <span class="merge-field-label">Folder (optional)</span>
+          <input type="text" id="mergeFolderInput" class="merge-input" maxlength="100" list="importFolderOptions" placeholder="e.g. Warehouse Set A" />
+        </label>
+        <label class="merge-field">
+          <span class="merge-field-label">Time limit (min)</span>
+          <input type="number" id="mergeDurationInput" class="merge-input" min="1" step="1" inputmode="numeric" />
+        </label>
+        <label class="merge-field">
+          <span class="merge-field-label">Pass marks</span>
+          <input type="number" id="mergePassMarksInput" class="merge-input" min="1" step="1" inputmode="numeric" placeholder="needed to publish" />
+        </label>
+      </div>
+      <datalist id="importFolderOptions"></datalist>
 
       <h3 class="import-subheading">Sections (in this order)</h3>
       <div class="merge-parts" id="mergePartsList"></div>
@@ -113,6 +128,21 @@
             </select>
           </div>
         </div>
+      <div class="merge-fields merge-fields-3">
+        <label class="merge-field">
+          <span class="merge-field-label">Folder (optional)</span>
+          <input type="text" id="bulkFolderInput" class="merge-input" maxlength="100" list="importFolderOptions" placeholder="e.g. Warehouse Set A" />
+        </label>
+        <label class="merge-field">
+          <span class="merge-field-label">Time limit (min)</span>
+          <input type="number" id="bulkDurationInput" class="merge-input" min="1" step="1" inputmode="numeric" />
+        </label>
+        <label class="merge-field">
+          <span class="merge-field-label">Pass marks</span>
+          <input type="number" id="bulkPassMarksInput" class="merge-input" min="1" step="1" inputmode="numeric" placeholder="needed to publish" />
+        </label>
+      </div>
+        <p class="import-panel-desc bulk-fields-hint">Folder, time limit and pass marks apply to every test below. Leave time empty to use each pair's own total.</p>
 
         <h3 class="import-subheading">Tests to create</h3>
         <div class="bulk-list" id="bulkList"></div>
@@ -238,6 +268,6 @@
     <p>&copy; 2026 NihongoMockTest. All rights reserved.</p>
   </footer>
 
-  <script type="module" src="js/importPage.js?v=9"></script>
+  <script type="module" src="js/importPage.js?v=10"></script>
 </body>
 </html>

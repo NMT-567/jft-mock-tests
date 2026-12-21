@@ -58,6 +58,11 @@ function sumIfAllNumbers(values) {
   return values.reduce((a, b) => a + b, 0);
 }
 
+/** meta value if it's a positive number, else the fallback. */
+function positiveOr(value, fallback) {
+  return typeof value === "number" && isFinite(value) && value > 0 ? value : fallback;
+}
+
 /** Total time limit of all parts, or null if any part has none. */
 export function totalDuration(parts) {
   return sumIfAllNumbers(parts.map((p) => p.duration));
@@ -106,8 +111,9 @@ export function mergeSourceTests(parts, meta) {
     ...first,
     title: meta.title || first.title || "Merged Test",
     categoryName: meta.categoryName || first.categoryName || "General",
-    duration: sumIfAllNumbers(parts.map((p) => p.test.duration)) ?? first.duration,
-    passMarks: sumIfAllNumbers(parts.map((p) => p.test.passMarks)),
+    topic: meta.topic ?? first.topic ?? "",
+    duration: positiveOr(meta.duration, sumIfAllNumbers(parts.map((p) => p.test.duration)) ?? first.duration),
+    passMarks: positiveOr(meta.passMarks, sumIfAllNumbers(parts.map((p) => p.test.passMarks))),
     noTimeLimit: parts.every((p) => !!p.test.noTimeLimit),
     questions,
   };
@@ -147,8 +153,9 @@ export function mergeDrafts(parts, meta) {
     id: generateId("test"),
     title: meta.title || first.title || "Merged Test",
     categoryName: meta.categoryName || first.categoryName || "General",
-    duration: sumIfAllNumbers(parts.map((p) => p.draft.duration)) ?? first.duration,
-    passMarks: sumIfAllNumbers(parts.map((p) => p.draft.passMarks)),
+    topic: meta.topic ?? first.topic ?? "",
+    duration: positiveOr(meta.duration, sumIfAllNumbers(parts.map((p) => p.draft.duration)) ?? first.duration),
+    passMarks: positiveOr(meta.passMarks, sumIfAllNumbers(parts.map((p) => p.draft.passMarks))),
     noTimeLimit: parts.every((p) => !!p.draft.noTimeLimit),
     status: "draft",
     createdAt: new Date().toISOString(),

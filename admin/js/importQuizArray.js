@@ -21,7 +21,7 @@
  *    "Practical" when the name says so, otherwise the title.
  */
 import { slugify } from "./components.js?v=3";
-import { guessSectionName } from "./importMerge.js?v=2";
+import { guessSectionName } from "./importMerge.js?v=3";
 
 /** True for a non-empty array whose items look like quiz questions. */
 export function isQuizArray(json) {
