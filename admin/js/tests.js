@@ -11,6 +11,8 @@ import { listSupabaseTests, setTestStatus, deleteSupabaseTest } from "./publish.
 import { hidePageLoader, initThemeToggle, stampYear } from "../../js/utils.js?v=6";
 import { showToast, confirmDialog } from "./components.js?v=3";
 import { categoryBadge, loadSavedTab, renderCategoryTabs, inTab } from "./categoryTabs.js?v=1";
+import { listDrafts, loadDraft, saveDraft } from "./storage.js?v=3";
+import { el } from "./components.js?v=3";
 
 const els = {
   mainContent: document.getElementById("mainContent"),
@@ -20,6 +22,16 @@ const els = {
   testsEmptyState: document.getElementById("testsEmptyState"),
   testsCategoryTabs: document.getElementById("testsCategoryTabs"),
   testsNoMatch: document.getElementById("testsNoMatch"),
+  testsSelectModeBtn: document.getElementById("testsSelectModeBtn"),
+  testsBulkBar: document.getElementById("testsBulkBar"),
+  testsBulkCount: document.getElementById("testsBulkCount"),
+  testsSelectAllBtn: document.getElementById("testsSelectAllBtn"),
+  testsBulkFolderBtn: document.getElementById("testsBulkFolderBtn"),
+  testsBulkPublishBtn: document.getElementById("testsBulkPublishBtn"),
+  testsBulkUnpublishBtn: document.getElementById("testsBulkUnpublishBtn"),
+  testsBulkDeleteBtn: document.getElementById("testsBulkDeleteBtn"),
+  testsBulkDoneBtn: document.getElementById("testsBulkDoneBtn"),
+  testsCheckHeader: document.getElementById("testsCheckHeader"),
   previewAsDialog: document.getElementById("previewAsDialog"),
   previewAsSelect: document.getElementById("previewAsSelect"),
   cancelPreviewAsBtn: document.getElementById("cancelPreviewAsBtn"),
@@ -37,6 +49,12 @@ let allUsers = [];
 let previewAsTestId = null;
 const TAB_STORAGE_KEY = "nmt_admin_tests_tab";
 let activeTab = loadSavedTab(TAB_STORAGE_KEY);
+/** Supabase test id -> local editor draft id (tests.local_draft_id). */
+let localDraftIdByTest = new Map();
+let selectMode = false;
+const selectedIds = new Set();
+let shownIds = [];
+const CLOSED_FOLDERS_KEY = "nmt_admin_tests_closed_folders";
 
 async function init() {
   stampYear();
@@ -55,11 +73,14 @@ async function init() {
 
 async function loadData() {
   try {
-    const [tests, { data: users }] = await Promise.all([
+    const [tests, { data: users }, { data: draftLinks }] = await Promise.all([
       listSupabaseTests(),
       supabase.from("users").select("id, email, display_name").eq("status", "active").order("email"),
+      supabase.from("tests").select("id, local_draft_id"),
     ]);
     allTests = tests;
+    localDraftIdByTest = new Map((draftLinks || []).map((r) => [r.id, r.local_draft_id]));
+    [...selectedIds].forEach((id) => { if (!tests.some((t) => t.id === id)) selectedIds.delete(id); });
     allUsers = users || [];
     render();
   } catch (err) {
@@ -69,6 +90,17 @@ async function loadData() {
 
 function bindEvents() {
   els.testSearchInput.addEventListener("input", render);
+  els.testsSelectModeBtn.addEventListener("click", () => setSelectMode(true));
+  els.testsBulkDoneBtn.addEventListener("click", () => setSelectMode(false));
+  els.testsSelectAllBtn.addEventListener("click", () => {
+    const all = shownIds.length > 0 && shownIds.every((id) => selectedIds.has(id));
+    shownIds.forEach((id) => (all ? selectedIds.delete(id) : selectedIds.add(id)));
+    render();
+  });
+  els.testsBulkPublishBtn.addEventListener("click", () => bulkStatus("published"));
+  els.testsBulkUnpublishBtn.addEventListener("click", () => bulkStatus("archived"));
+  els.testsBulkDeleteBtn.addEventListener("click", bulkDelete);
+  els.testsBulkFolderBtn.addEventListener("click", openFolderDialog);
   els.cancelPreviewAsBtn.addEventListener("click", () => els.previewAsDialog.close());
   els.previewAsDialog.addEventListener("click", (e) => {
     if (e.target === els.previewAsDialog) els.previewAsDialog.close();
@@ -97,14 +129,162 @@ function render() {
   });
   const filtered = allTests.filter((t) =>
     inTab(activeTab, t.category_name) &&
-    (!term || `${t.title || ""} ${t.category_name || ""}`.toLowerCase().includes(term))
+    (!term || `${t.title || ""} ${t.category_name || ""} ${folderOf(t)}`.toLowerCase().includes(term))
   );
+  shownIds = filtered.map((t) => t.id);
+  renderSelectBar();
+  els.testsCheckHeader.hidden = !selectMode;
   els.testsEmptyState.hidden = allTests.length > 0;
   els.testsNoMatch.hidden = allTests.length === 0 || filtered.length > 0;
   els.testsNoMatch.textContent = term ? `No tests match "${els.testSearchInput.value.trim()}".` : "No tests in this category.";
   els.testsTableBody.innerHTML = "";
 
-  filtered.forEach((test) => {
+  // Group by folder (the local draft's `topic`) when any shown test has one.
+  const useFolders = filtered.some((t) => folderOf(t));
+  if (!useFolders) {
+    filtered.forEach((test) => els.testsTableBody.appendChild(buildTestRow(test)));
+    return;
+  }
+  const byFolder = new Map();
+  filtered.forEach((t) => {
+    const f = folderOf(t);
+    if (!byFolder.has(f)) byFolder.set(f, []);
+    byFolder.get(f).push(t);
+  });
+  const names = [...byFolder.keys()].filter((n) => n).sort((a, b) => a.localeCompare(b));
+  if (byFolder.has("")) names.push("");
+  const closed = readClosedFolders();
+  names.forEach((name) => {
+    const items = byFolder.get(name);
+    const open = !!term || !closed.has(name);
+    const head = document.createElement("tr");
+    head.className = `tests-folder-row${open ? " open" : ""}${name ? "" : " none"}`;
+    const td = document.createElement("td");
+    td.colSpan = selectMode ? 6 : 5;
+    td.append(
+      el("span", { class: "folder-caret", text: "▸" }),
+      el("span", { class: "folder-icon", text: name ? " 📁 " : " 📄 " }),
+      el("span", { text: name || "No folder" }),
+      el("span", { class: "folder-count", text: String(items.length) }),
+    );
+    head.appendChild(td);
+    head.addEventListener("click", () => { if (!term) { setFolderClosed(name, open); render(); } });
+    els.testsTableBody.appendChild(head);
+    if (open) items.forEach((test) => els.testsTableBody.appendChild(buildTestRow(test)));
+  });
+}
+
+/* =========================================================
+   FOLDERS (from the local draft's topic, via tests.local_draft_id)
+   ========================================================= */
+function folderOf(test) {
+  const draftId = localDraftIdByTest.get(test.id);
+  if (!draftId) return "";
+  const draft = loadDraft(draftId);
+  return draft && typeof draft.topic === "string" ? draft.topic.trim() : "";
+}
+
+function readClosedFolders() {
+  try { return new Set(JSON.parse(localStorage.getItem(CLOSED_FOLDERS_KEY) || "[]")); } catch { return new Set(); }
+}
+function setFolderClosed(name, closed) {
+  const set = readClosedFolders();
+  if (closed) set.add(name); else set.delete(name);
+  try { localStorage.setItem(CLOSED_FOLDERS_KEY, JSON.stringify([...set])); } catch { /* ignore */ }
+}
+
+/* =========================================================
+   SELECT MODE + BULK ACTIONS
+   ========================================================= */
+function setSelectMode(on) {
+  selectMode = on;
+  if (!on) selectedIds.clear();
+  els.testsSelectModeBtn.hidden = on;
+  render();
+}
+
+function renderSelectBar() {
+  els.testsBulkBar.hidden = !selectMode;
+  const n = selectedIds.size;
+  els.testsBulkCount.textContent = `${n} selected`;
+  [els.testsBulkFolderBtn, els.testsBulkPublishBtn, els.testsBulkUnpublishBtn, els.testsBulkDeleteBtn].forEach((b) => { b.disabled = n === 0; });
+}
+
+function selectedTests() {
+  return allTests.filter((t) => selectedIds.has(t.id));
+}
+
+async function bulkStatus(status) {
+  const tests = selectedTests().filter((t) => t.status !== status);
+  if (tests.length === 0) { showToast(status === "published" ? "Already published" : "Already unpublished"); return; }
+  const word = status === "published" ? "Publish" : "Unpublish";
+  const confirmed = await confirmDialog(`${word} ${tests.length} test${tests.length === 1 ? "" : "s"}?${status === "published" ? "" : " Students will lose access until you publish again."}`, { confirmLabel: word });
+  if (!confirmed) return;
+  let failed = 0;
+  for (const t of tests) {
+    try { await setTestStatus(t.id, status); } catch { failed += 1; }
+  }
+  showToast(failed ? `${word}: ${tests.length - failed} done, ${failed} failed` : `${word}ed ${tests.length} test${tests.length === 1 ? "" : "s"}`, failed ? "error" : "success");
+  await loadData();
+}
+
+async function bulkDelete() {
+  const tests = selectedTests();
+  if (tests.length === 0) return;
+  const names = tests.slice(0, 5).map((t) => `"${t.title}"`).join(", ") + (tests.length > 5 ? ", …" : "");
+  const confirmed = await confirmDialog(`Delete ${tests.length} test${tests.length === 1 ? "" : "s"} from Supabase? (${names}) Students will immediately lose access. Your local editor drafts are not deleted.`, { confirmLabel: "Delete" });
+  if (!confirmed) return;
+  let failed = 0;
+  for (const t of tests) {
+    try { await deleteSupabaseTest(t.id); selectedIds.delete(t.id); } catch { failed += 1; }
+  }
+  showToast(failed ? `Deleted ${tests.length - failed}, ${failed} failed` : `Deleted ${tests.length} test${tests.length === 1 ? "" : "s"}`, failed ? "error" : "success");
+  await loadData();
+}
+
+/** Sets the folder on the LOCAL drafts behind the selected tests. */
+function openFolderDialog() {
+  const tests = selectedTests();
+  if (tests.length === 0) return;
+  const withDraft = tests.filter((t) => { const id = localDraftIdByTest.get(t.id); return id && loadDraft(id); });
+  const missing = tests.length - withDraft.length;
+
+  const folderNames = new Set();
+  Object.keys(listDrafts()).forEach((id) => { const d = loadDraft(id); if (d && d.topic && d.topic.trim()) folderNames.add(d.topic.trim()); });
+  const input = el("input", { type: "text", class: "text-input", maxlength: "100", list: "testsFolderOptions", placeholder: "Folder name (empty = no folder)" });
+  const dialog = el("dialog", { class: "modal modal-info" });
+  const close = () => { dialog.close(); dialog.remove(); };
+  const save = () => {
+    const name = input.value.trim();
+    withDraft.forEach((t) => {
+      const d = loadDraft(localDraftIdByTest.get(t.id));
+      d.topic = name;
+      saveDraft(d);
+    });
+    close();
+    selectedIds.clear();
+    render();
+    showToast(`Folder set for ${withDraft.length} test${withDraft.length === 1 ? "" : "s"}`, "success");
+  };
+  dialog.appendChild(el("div", { class: "modal-body" }, [
+    el("h2", { text: `Set folder — ${tests.length} test${tests.length === 1 ? "" : "s"}` }),
+    el("label", { class: "info-field" }, [el("span", { text: "Folder" }), input]),
+    el("datalist", { id: "testsFolderOptions" }, [...folderNames].sort().map((n) => el("option", { value: n }))),
+    el("p", { class: "info-hint", style: "margin-top:10px;", text: "Folders are kept with your local editor drafts on this computer (same folders as the admin dashboard)." }),
+    missing > 0 ? el("p", { class: "info-hint", style: "color:var(--color-warning);", text: `⚠ ${missing} selected test${missing === 1 ? " has" : "s have"} no local draft on this computer, so ${missing === 1 ? "it" : "they"} can't get a folder.` }) : null,
+    el("div", { class: "modal-actions" }, [
+      el("button", { type: "button", class: "btn btn-secondary", text: "Cancel", onclick: close }),
+      el("button", { type: "button", class: "btn btn-primary", text: "Save", onclick: save, disabled: withDraft.length === 0 ? "" : null }),
+    ]),
+  ]));
+  dialog.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  document.body.appendChild(dialog);
+  dialog.showModal();
+  input.focus();
+}
+
+function buildTestRow(test) {
+  {
     const tr = document.createElement("tr");
     tr.style.borderBottom = "1px solid var(--color-border)";
     const statusColor = { published: "#1e9e5a", draft: "#c98a1e", archived: "#888" }[test.status] || "#888";
@@ -142,8 +322,21 @@ function render() {
     tr.querySelector(".publish-btn")?.addEventListener("click", () => changeStatus(test.id, "published"));
     tr.querySelector(".delete-btn").addEventListener("click", () => handleDelete(test));
 
-    els.testsTableBody.appendChild(tr);
-  });
+    if (selectMode) {
+      const checkTd = document.createElement("td");
+      checkTd.className = "tests-check-col";
+      const check = el("input", { type: "checkbox", class: "recent-test-check", checked: selectedIds.has(test.id) ? "" : null, "aria-label": `Select ${test.title}` });
+      check.addEventListener("change", () => {
+        if (check.checked) selectedIds.add(test.id); else selectedIds.delete(test.id);
+        tr.classList.toggle("is-selected", check.checked);
+        renderSelectBar();
+      });
+      checkTd.appendChild(check);
+      tr.prepend(checkTd);
+      if (selectedIds.has(test.id)) tr.classList.add("is-selected");
+    }
+    return tr;
+  }
 }
 
 /**

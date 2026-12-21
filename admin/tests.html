@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="../css/style.css?v=9" />
 <link rel="stylesheet" href="css/style.css?v=5" />
 <link rel="stylesheet" href="css/responsive.css?v=5" />
-<link rel="stylesheet" href="css/lists.css?v=2" />
+<link rel="stylesheet" href="css/lists.css?v=3" />
 </head>
 <body>
   <div class="page-loader" id="pageLoader" aria-hidden="true"><div class="spinner"></div></div>
@@ -38,12 +38,25 @@
 
     <div class="list-toolbar">
       <input type="search" id="testSearchInput" class="text-input" placeholder="Search tests…" aria-label="Search tests" />
+      <span class="list-toolbar-spacer"></span>
+      <button type="button" class="btn btn-secondary" id="testsSelectModeBtn">Select</button>
+    </div>
+    <div class="bulk-action-bar" id="testsBulkBar" hidden>
+      <span class="bulk-action-count" id="testsBulkCount">0 selected</span>
+      <button type="button" class="btn btn-ghost btn-sm" id="testsSelectAllBtn">Select all shown</button>
+      <span class="list-toolbar-spacer"></span>
+      <button type="button" class="btn btn-secondary btn-sm" id="testsBulkFolderBtn">Set folder</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="testsBulkPublishBtn">Publish</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="testsBulkUnpublishBtn">Unpublish</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="testsBulkDeleteBtn">Delete</button>
+      <button type="button" class="btn btn-primary btn-sm" id="testsBulkDoneBtn">Done</button>
     </div>
     <div class="cat-tabs" id="testsCategoryTabs" hidden></div>
 
     <table class="admin-table" style="width:100%; border-collapse:collapse;">
       <thead>
         <tr style="text-align:left; border-bottom:1px solid var(--color-border);">
+          <th class="tests-check-col" id="testsCheckHeader" hidden></th>
           <th style="padding:10px 8px;">Test</th>
           <th style="padding:10px 8px;">Questions</th>
           <th style="padding:10px 8px;">Points</th>
@@ -98,6 +111,6 @@
     <p>&copy; 2026 NihongoMockTest. All rights reserved.</p>
   </footer>
 
-  <script type="module" src="js/tests.js?v=7"></script>
+  <script type="module" src="js/tests.js?v=8"></script>
 </body>
 </html>

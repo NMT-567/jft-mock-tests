@@ -105,3 +105,16 @@ html[data-theme="dark"] .cat-5 { color: #6fd3da; }
 .info-errors { color: var(--color-danger); font-size: 0.85rem; margin: 12px 0 0; padding-left: 18px; }
 .modal-info { max-width: 520px; width: calc(100% - 32px); }
 @media (max-width: 600px) { .info-form { grid-template-columns: 1fr; } }
+
+/* ---------- Mock Tests table: folder rows + select ---------- */
+.tests-folder-row td {
+  padding: 14px 8px 8px; font-weight: 700; font-size: 0.95rem;
+  cursor: pointer; user-select: none;
+  border-bottom: 1px solid var(--color-border);
+}
+.tests-folder-row .folder-caret { display: inline-block; width: 14px; color: var(--color-text-muted); transition: transform 0.15s; }
+.tests-folder-row.open .folder-caret { transform: rotate(90deg); }
+.tests-folder-row .folder-count { margin-left: 8px; }
+.tests-folder-row.none td { color: var(--color-text-muted); }
+.tests-check-col { width: 34px; padding: 10px 4px 10px 8px !important; }
+.admin-table tr.is-selected td { background: var(--color-primary-light); }
