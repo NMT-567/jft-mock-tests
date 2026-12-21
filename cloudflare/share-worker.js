@@ -1,86 +1,110 @@
 /**
- * share-worker.js — Cloudflare Worker that makes a shared mock-test link
- * show the TEST'S NAME in WhatsApp / Messenger / Telegram / Google previews.
+ * share-worker.js — Cloudflare Worker for premium.nihongomocktest.com.
  *
- * Why this exists: the real link (exam.html?testId=...) sits behind login,
- * and previewer bots can neither log in nor run JS, so they only ever saw
- * the generic "Sign In | NMT CBT" page. This Worker answers the bot with a
- * tiny HTML page whose <meta> tags carry the test name. A real person who
- * opens the same link (a normal browser) gets a 302 straight on to the real
- * exam page; bots are deliberately NOT redirected, so
- * the normal login / access checks are completely unchanged.
+ * It does two jobs:
  *
- * Share link format:  https://<worker-domain>/?t=<testId>
+ * 1. SHARE LINKS  (https://<domain>/?t=<testId>)
+ *    Makes a shared mock-test link show the TEST'S NAME in WhatsApp /
+ *    Messenger / Telegram / Google Classroom previews. Previewer bots get
+ *    a tiny page whose <meta> tags carry the test name; they are NEVER
+ *    redirected (they follow redirects and would report the login page's
+ *    title). A real person's browser (Sec-Fetch-Dest: document) gets a 302
+ *    to the exam page ON THIS SAME DOMAIN, so login/access checks are
+ *    completely unchanged.
  *
- * Worker variables (Settings → Variables, NOT hardcoded here):
+ * 2. THE WHOLE SITE ON THIS DOMAIN  (every other address)
+ *    Every other request is fetched from the GitHub Pages site (SITE_URL)
+ *    and passed back unchanged, so students stay on
+ *    premium.nihongomocktest.com the whole time (login, exam, result,
+ *    review…). Deploys stay exactly the same: git push → GitHub Pages.
+ *    Supabase is called by the browser directly, never through here.
+ *    Redirects that GitHub Pages sends (e.g. adding a trailing "/") are
+ *    rewritten back to this domain.
+ *
+ * Worker variables (Settings → Variables and Secrets):
  *   SUPABASE_URL       https://pdirimwbisdeustcxazy.supabase.co
  *   SUPABASE_ANON_KEY  the public anon key (same one in js/config.js)
- *   SITE_URL           where the real site lives, no trailing slash, e.g.
+ *   SITE_URL           the GitHub Pages site, no trailing slash:
  *                      https://nmt-567.github.io/jft-mock-tests
- *                      (switch to https://nihongomocktest.com later)
+ *   PROXY_SITE         optional. Set to "off" to go back to the old
+ *                      behaviour (redirect people to SITE_URL itself).
  */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+// Request headers worth passing on to GitHub Pages (caching + ranges for audio).
+const FORWARD_HEADERS = ["accept", "accept-language", "range", "if-none-match", "if-modified-since", "user-agent"];
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const upstream = (env.SITE_URL || "").replace(/\/$/, "");
+    const proxyOn = String(env.PROXY_SITE || "").toLowerCase() !== "off" && !!upstream;
+    // Where the real pages live for the visitor: this domain when the
+    // site is proxied, otherwise the GitHub Pages address.
+    const publicBase = proxyOn ? url.origin : upstream;
+
     const testId = (url.searchParams.get("t") || "").trim();
-    const site = (env.SITE_URL || "").replace(/\/$/, "");
-
-    // Not a valid test link → just send the visitor to the site's home.
-    if (!UUID_RE.test(testId)) {
-      return Response.redirect(site || "/", 302);
+    if (url.pathname === "/" && UUID_RE.test(testId)) {
+      return shareLink(request, env, url, testId, publicBase);
     }
 
-    const target = `${site}/exam.html?testId=${encodeURIComponent(testId)}`;
-
-    // WHO is asking? Link previewers (Google Classroom, WhatsApp, Telegram,
-    // Facebook, Slack...) FOLLOW redirects and then report the title of
-    // wherever they land — which is the login page. So they must NEVER be
-    // redirected. Real browsers announce themselves with a Sec-Fetch-Dest
-    // "document" header (previewer bots don't send it), so those are sent
-    // straight on with a plain 302; everything else gets the preview page.
-    const ua = request.headers.get("User-Agent") || "";
-    const looksLikeBot = /bot|crawl|spider|preview|google|facebookexternalhit|whatsapp|telegram|slack|twitter|linkedin|discord|embed|fetch|curl|wget/i.test(ua);
-    const isRealBrowser = request.headers.get("Sec-Fetch-Dest") === "document" && !looksLikeBot;
-    if (isRealBrowser) {
-      return Response.redirect(target, 302);
+    if (!proxyOn) {
+      // Old behaviour: anything that isn't a share link goes to the site.
+      return Response.redirect(upstream || "/", 302);
     }
+    return proxyToSite(request, url, upstream);
+  },
+};
 
-    let title = "";
-    let category = "";
-    try {
-      const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/get_test_share_info`, {
-        method: "POST",
-        headers: {
-          apikey: env.SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${env.SUPABASE_ANON_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ p_test_id: testId }),
-        cf: { cacheTtl: 300, cacheEverything: true },
-      });
-      if (res.ok) {
-        const rows = await res.json();
-        if (rows[0]) {
-          title = rows[0].title || "";
-          category = rows[0].category_name || "";
-        }
+/* ---------------------------------------------------------------
+   1. Share links
+   --------------------------------------------------------------- */
+async function shareLink(request, env, url, testId, publicBase) {
+  const target = `${publicBase}/exam.html?testId=${encodeURIComponent(testId)}`;
+
+  // Real browsers announce themselves with Sec-Fetch-Dest: document
+  // (previewer bots don't send it) → plain 302. Everyone else gets the
+  // preview page and is never redirected.
+  const ua = request.headers.get("User-Agent") || "";
+  const looksLikeBot = /bot|crawl|spider|preview|google|facebookexternalhit|whatsapp|telegram|slack|twitter|linkedin|discord|embed|fetch|curl|wget/i.test(ua);
+  const isRealBrowser = request.headers.get("Sec-Fetch-Dest") === "document" && !looksLikeBot;
+  if (isRealBrowser) {
+    return Response.redirect(target, 302);
+  }
+
+  let title = "";
+  let category = "";
+  try {
+    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/get_test_share_info`, {
+      method: "POST",
+      headers: {
+        apikey: env.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${env.SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_test_id: testId }),
+      cf: { cacheTtl: 300, cacheEverything: true },
+    });
+    if (res.ok) {
+      const rows = await res.json();
+      if (rows[0]) {
+        title = rows[0].title || "";
+        category = rows[0].category_name || "";
       }
-    } catch (_) {
-      // Lookup failed → fall through to the generic title below. The
-      // visitor is still redirected to the real page either way.
     }
+  } catch (_) {
+    // Lookup failed → generic title below; people are still sent on.
+  }
 
-    const pageTitle = title ? `${title} | Nihongo Mock Test` : "Nihongo Mock Test";
-    const description = title
-      ? `${category ? category + " · " : ""}Sign in to take this mock test.`
-      : "Sign in to take your mock test.";
+  const pageTitle = title ? `${title} | Nihongo Mock Test` : "Nihongo Mock Test";
+  const description = title
+    ? `${category ? category + " · " : ""}Sign in to take this mock test.`
+    : "Sign in to take your mock test.";
 
-    const html = `<!DOCTYPE html>
+  const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
@@ -102,8 +126,46 @@ export default {
 </body>
 </html>`;
 
-    return new Response(html, {
-      headers: { "Content-Type": "text/html; charset=UTF-8", "Cache-Control": "public, max-age=300", Vary: "Sec-Fetch-Dest, User-Agent" },
+  return new Response(html, {
+    headers: { "Content-Type": "text/html; charset=UTF-8", "Cache-Control": "public, max-age=300", Vary: "Sec-Fetch-Dest, User-Agent" },
+  });
+}
+
+/* ---------------------------------------------------------------
+   2. The whole site on this domain
+   --------------------------------------------------------------- */
+async function proxyToSite(request, url, upstream) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+  }
+
+  const headers = new Headers();
+  FORWARD_HEADERS.forEach((h) => {
+    const v = request.headers.get(h);
+    if (v) headers.set(h, v);
+  });
+
+  let res;
+  try {
+    res = await fetch(`${upstream}${url.pathname}${url.search}`, {
+      method: request.method,
+      headers,
+      redirect: "manual",
     });
-  },
-};
+  } catch (_) {
+    return new Response("The site is temporarily unavailable. Please try again in a moment.", {
+      status: 502,
+      headers: { "Content-Type": "text/plain; charset=UTF-8", "Cache-Control": "no-store" },
+    });
+  }
+
+  const out = new Response(res.body, res);
+  // Keep the visitor on this domain if GitHub Pages redirects.
+  const location = out.headers.get("Location");
+  if (location) {
+    const abs = new URL(location, `${upstream}${url.pathname}`).href;
+    if (abs.startsWith(upstream)) out.headers.set("Location", url.origin + abs.slice(upstream.length));
+  }
+  out.headers.delete("x-github-request-id");
+  return out;
+}
