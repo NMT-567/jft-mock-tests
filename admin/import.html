@@ -7,7 +7,7 @@
 <link rel="icon" href="../assets/icons/logo.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="../css/style.css?v=9" />
 <link rel="stylesheet" href="css/style.css?v=5" />
-<link rel="stylesheet" href="css/import.css?v=2" />
+<link rel="stylesheet" href="css/import.css?v=3" />
 <link rel="stylesheet" href="css/responsive.css?v=5" />
 </head>
 <body>
@@ -45,7 +45,7 @@
 
       <div class="import-drop-zone" id="importDropZone">
         <p>Click to choose a file, or drag it here.</p>
-        <p class="import-drop-hint">To merge parts into one test (for example Theory + Practical), choose both files together.</p>
+        <p class="import-drop-hint">To merge parts into one test (for example Theory + Practical), choose both files together. For bulk import, choose all files at once (Theory 01–10 + Practical 01–10): they are paired by number.</p>
       </div>
       <input type="file" id="importFileInput" accept="application/json,.json" multiple hidden />
 
@@ -91,6 +91,49 @@
       <div class="modal-actions import-actions">
         <button type="button" class="btn btn-secondary" id="mergeCancelBtn">Cancel</button>
         <button type="button" class="btn btn-primary" id="mergeContinueBtn">Continue</button>
+      </div>
+    </section>
+
+    <!-- STEP: BULK (many Theory/Practical pairs -> many tests) -->
+    <section class="import-panel" id="bulkStep" hidden>
+      <h1 class="import-panel-title">Bulk Import</h1>
+      <p class="import-panel-desc" id="bulkDesc"></p>
+
+      <div id="bulkSetup">
+        <div class="merge-fields">
+          <label class="merge-field">
+            <span class="merge-field-label">Category (all tests)</span>
+            <input type="text" id="bulkCategoryInput" class="merge-input" maxlength="100" list="mergeCategoryOptions" />
+          </label>
+          <div class="merge-field">
+            <span class="merge-field-label">Already in Question Bank</span>
+            <select id="bulkDuplicateSelect" class="merge-input">
+              <option value="use-existing">Use Existing</option>
+              <option value="create-copy">Create Copy</option>
+            </select>
+          </div>
+        </div>
+
+        <h3 class="import-subheading">Tests to create</h3>
+        <div class="bulk-list" id="bulkList"></div>
+
+        <div class="import-validation-errors" id="bulkErrors" hidden>
+          <ul class="validation-error-list" id="bulkErrorList"></ul>
+        </div>
+
+        <div class="modal-actions import-actions">
+          <button type="button" class="btn btn-secondary" id="bulkCancelBtn">Cancel</button>
+          <button type="button" class="btn btn-secondary" id="bulkOneTestBtn">Merge all into ONE test</button>
+          <button type="button" class="btn btn-primary" id="bulkImportBtn">Import</button>
+        </div>
+      </div>
+
+      <div id="bulkDone" hidden>
+        <p class="import-report-line ok" id="bulkDoneLine"></p>
+        <ul class="import-report-list bulk-done-list" id="bulkDoneList"></ul>
+        <div class="modal-actions import-actions">
+          <a href="index.html" class="btn btn-primary">Back to Dashboard</a>
+        </div>
       </div>
     </section>
 
@@ -195,6 +238,6 @@
     <p>&copy; 2026 NihongoMockTest. All rights reserved.</p>
   </footer>
 
-  <script type="module" src="js/importPage.js?v=7"></script>
+  <script type="module" src="js/importPage.js?v=8"></script>
 </body>
 </html>

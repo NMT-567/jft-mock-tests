@@ -155,3 +155,74 @@ export function mergeDrafts(parts, meta) {
     sections,
   };
 }
+
+/* =========================================================
+   BULK: pair many parts into many tests
+   ========================================================= */
+const FULLWIDTH_DIGITS = /[\uFF10-\uFF19]/g;
+const PART_WORDS = /\b(theory|thery|theoretical|practical|practicle|practice|test|exam|mock)\b/gi;
+
+function toAsciiDigits(text) {
+  return String(text || "").replace(FULLWIDTH_DIGITS, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0));
+}
+
+/**
+ * Pair key: the title (or file name) without the Theory/Practical words,
+ * with numbers normalised ("01" -> "1"). "Warehouse Theory 01" and
+ * "Warehouse Practical 1" both give "warehouse 1".
+ */
+export function pairKey(part) {
+  const base = toAsciiDigits(part.title || String(part.fileName || "").replace(/\.json$/i, ""));
+  return base
+    .toLowerCase()
+    .replace(PART_WORDS, " ")
+    .replace(/\d+/g, (n) => String(parseInt(n, 10)))
+    .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+/g, " ")
+    .trim();
+}
+
+function lastNumber(part) {
+  const m = toAsciiDigits(`${part.title || ""} ${part.fileName || ""}`).match(/(\d+)(?!.*\d)/);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+/**
+ * Groups parts into tests. Step 1: same pairKey. Step 2: anything still
+ * alone is paired by its last number with another lone part of the other
+ * kind (Theory <-> Practical). Each group's parts get sectionName and are
+ * sorted Theory first. Returns groups in the order they first appear,
+ * sorted by number when every group has one.
+ */
+export function groupPartsForBulk(parts) {
+  const named = parts.map((p, i) => ({ ...p, sectionName: p.sectionName || guessSectionName(p.title, p.fileName, i), include: true }));
+  const byKey = new Map();
+  named.forEach((p) => {
+    const key = pairKey(p) || `part-${named.indexOf(p)}`;
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(p);
+  });
+  let groups = [...byKey.values()];
+
+  // Step 2: pair lone Theory with lone Practical by number.
+  const lone = groups.filter((g) => g.length === 1);
+  const used = new Set();
+  lone.forEach((g) => {
+    if (used.has(g)) return;
+    const p = g[0];
+    const num = lastNumber(p);
+    if (num === null) return;
+    const partner = lone.find((o) => o !== g && !used.has(o) && lastNumber(o[0]) === num && o[0].sectionName !== p.sectionName);
+    if (!partner) return;
+    g.push(partner[0]);
+    used.add(partner);
+  });
+  groups = groups.filter((g) => !used.has(g));
+
+  const result = groups.map((g) => ({ parts: sortPartsTheoryFirst(g), number: lastNumber(g[0]) }));
+  if (result.every((g) => g.number !== null)) result.sort((a, b) => a.number - b.number);
+  return result.map((g) => {
+    let title = guessMergedTitle(g.parts.map((p) => p.title || String(p.fileName || "").replace(/\.json$/i, "")));
+    if (/^[\d\s\-_.]*$/.test(title)) title = g.number !== null ? `Mock Test ${String(g.number).padStart(2, "0")}` : "Mock Test";
+    return { parts: g.parts, title, include: true };
+  });
+}

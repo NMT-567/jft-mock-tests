@@ -145,3 +145,23 @@
 @media (max-width: 600px) {
   .merge-fields { grid-template-columns: 1fr; }
 }
+
+/* ---------- Bulk import (many Theory/Practical pairs) ---------- */
+.bulk-list { display: flex; flex-direction: column; gap: 10px; }
+.bulk-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+}
+.bulk-row.bulk-row-off { opacity: 0.55; }
+.bulk-row-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bulk-row-parts { font-size: 0.82rem; color: var(--color-text-muted); word-break: break-word; }
+.bulk-row-warn { font-size: 0.8rem; color: var(--color-warning); font-weight: 700; }
+.bulk-done-list li { display: flex; justify-content: space-between; gap: 12px; }
+.bulk-done-list a { font-weight: 700; }
+.modal-actions.import-actions { flex-wrap: wrap; }

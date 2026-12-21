@@ -7,10 +7,10 @@
  */
 import { hidePageLoader, initThemeToggle } from "../../js/utils.js?v=6";
 import { saveDraft, listDrafts } from "./storage.js?v=3";
-import { el, showToast, formatUpdatedAt } from "./components.js?v=3";
+import { el, showToast, formatUpdatedAt, generateId } from "./components.js?v=3";
 import { buildImportPlan, commitImportPlan, runIntegrityCheck } from "./importAnalyze.js?v=5";
 import { importDocumentToDraft, importLegacyV1Test } from "./import.js?v=6";
-import { guessSectionName, sortPartsTheoryFirst, guessMergedTitle, totalDuration, mergeSourceTests, mergeDrafts } from "./importMerge.js?v=1";
+import { guessSectionName, sortPartsTheoryFirst, guessMergedTitle, totalDuration, mergeSourceTests, mergeDrafts, groupPartsForBulk } from "./importMerge.js?v=2";
 
 const els = {
   darkModeToggle: document.getElementById("darkModeToggle"),
@@ -54,6 +54,20 @@ const els = {
   mergeErrorList: document.getElementById("mergeErrorList"),
   mergeCancelBtn: document.getElementById("mergeCancelBtn"),
   mergeContinueBtn: document.getElementById("mergeContinueBtn"),
+
+  bulkDesc: document.getElementById("bulkDesc"),
+  bulkSetup: document.getElementById("bulkSetup"),
+  bulkCategoryInput: document.getElementById("bulkCategoryInput"),
+  bulkDuplicateSelect: document.getElementById("bulkDuplicateSelect"),
+  bulkList: document.getElementById("bulkList"),
+  bulkErrors: document.getElementById("bulkErrors"),
+  bulkErrorList: document.getElementById("bulkErrorList"),
+  bulkCancelBtn: document.getElementById("bulkCancelBtn"),
+  bulkOneTestBtn: document.getElementById("bulkOneTestBtn"),
+  bulkImportBtn: document.getElementById("bulkImportBtn"),
+  bulkDone: document.getElementById("bulkDone"),
+  bulkDoneLine: document.getElementById("bulkDoneLine"),
+  bulkDoneList: document.getElementById("bulkDoneList"),
 };
 
 let currentPlan = null;
@@ -62,6 +76,9 @@ let replaceTargetId = null;
 let committedDraft = null;
 /** Parts waiting in the Merge step: [{ fileName, kind: "source"|"legacy"|"v2", test?, json?, title, duration, sectionName, include }] */
 let mergeParts = [];
+/** Bulk step state: all parts as read, and the tests they were paired into. */
+let bulkAllParts = [];
+let bulkGroups = [];
 
 function init() {
   initThemeToggle(els.darkModeToggle);
@@ -72,11 +89,12 @@ function init() {
 function showStep(step) {
   document.getElementById("uploadStep").hidden = step !== "upload";
   document.getElementById("mergeStep").hidden = step !== "merge";
+  document.getElementById("bulkStep").hidden = step !== "bulk";
   document.getElementById("previewStep").hidden = step !== "preview";
   document.getElementById("successStep").hidden = step !== "success";
   document.querySelectorAll(".import-step").forEach((s) => {
     // The Merge step is part of "1. Upload" in the step indicator.
-    s.classList.toggle("active", s.dataset.step === (step === "merge" ? "upload" : step));
+    s.classList.toggle("active", s.dataset.step === (step === "merge" || step === "bulk" ? "upload" : step));
     s.classList.toggle("done", (step === "preview" && s.dataset.step === "upload") || (step === "success" && s.dataset.step !== "success"));
   });
 }
@@ -141,7 +159,13 @@ async function handleFiles(fileList) {
     handleJson(files.length === 1 && parts[0].kind !== "v2" ? { tests: [parts[0].test] } : parts[0].json || { tests: [parts[0].test] });
     return;
   }
-  openMergeStep(parts);
+  // Exactly 2 parts: the classic Theory + Practical merge into one test.
+  // More: pair them (Theory 01 + Practical 01, ...) — one test per pair
+  // goes to the Bulk step; if they all pair into ONE test, Merge step.
+  if (parts.length === 2) { openMergeStep(parts); return; }
+  const groups = groupPartsForBulk(parts);
+  if (groups.length <= 1) { openMergeStep(parts); return; }
+  openBulkStep(parts, groups);
 }
 
 /** Original single-file flow (unchanged behaviour). */
@@ -322,6 +346,181 @@ function continueMerge() {
     return;
   }
   quickImport(() => mergedDraft);
+}
+
+/* =========================================================
+   BULK (many files -> many tests, paired by number)
+   ========================================================= */
+function partLabel(p) {
+  const n = p.test && Array.isArray(p.test.questions) ? `, ${p.test.questions.length} records` : "";
+  return `${p.title || "Untitled"} (${p.fileName}${n})`;
+}
+
+function groupProblem(group) {
+  const names = group.parts.map((p) => p.sectionName);
+  const dupes = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+  if (dupes.length > 0) return `${dupes.map((d) => `2+ parts named "${d}"`).join(", ")} — check these files, or import them with the Merge screen.`;
+  if (group.parts.length === 1 && /^(Theory|Practical)$/.test(group.parts[0].sectionName)) {
+    return `No ${group.parts[0].sectionName === "Theory" ? "Practical" : "Theory"} partner found — will import alone.`;
+  }
+  return "";
+}
+
+function openBulkStep(parts, groups) {
+  bulkAllParts = parts;
+  bulkGroups = groups.map((g) => {
+    const names = g.parts.map((p) => p.sectionName);
+    const hasDupes = names.some((n, i) => names.indexOf(n) !== i);
+    return { ...g, include: !hasDupes };
+  });
+  const fileCount = new Set(parts.map((p) => p.fileName)).size;
+  els.bulkDesc.textContent = `${parts.length} parts in ${fileCount} file${fileCount === 1 ? "" : "s"} → ${bulkGroups.length} tests. Each Theory + Practical pair becomes one test (Theory section, then Practical section). Untick any test you don't want.`;
+  const firstCategory = parts.map((p) => (p.test ? p.test.categoryName : p.json && p.json.categoryName) || "").find((c) => c && c !== "General");
+  const looksWarehouse = parts.some((p) => /warehouse|倉庫/i.test(`${p.title} ${p.fileName}`));
+  els.bulkCategoryInput.value = firstCategory || (looksWarehouse ? "SSW Warehouse" : "");
+  els.bulkErrors.hidden = true;
+  els.bulkSetup.hidden = false;
+  els.bulkDone.hidden = true;
+  renderBulkList();
+  showStep("bulk");
+}
+
+function renderBulkList() {
+  els.bulkList.innerHTML = "";
+  bulkGroups.forEach((group, i) => {
+    const row = el("div", { class: `bulk-row${group.include ? "" : " bulk-row-off"}` });
+    const include = el("input", { type: "checkbox", checked: group.include ? "" : null, "aria-label": "Import this test" });
+    include.addEventListener("change", () => { group.include = include.checked; row.classList.toggle("bulk-row-off", !include.checked); });
+    const titleInput = el("input", { type: "text", class: "merge-input", value: group.title, maxlength: "200", "aria-label": "Test title" });
+    titleInput.addEventListener("input", () => { group.title = titleInput.value; });
+
+    const time = totalDuration(group.parts);
+    const partsText = group.parts.map((p) => `${p.sectionName}: ${partLabel(p)}`).join("  +  ") + (time !== null ? `  ·  ${time} min` : "");
+    const problem = groupProblem(group);
+
+    row.appendChild(el("label", { class: "merge-part-include", title: "Import this test" }, [include, el("span", { class: "merge-part-num", text: String(i + 1) })]));
+    row.appendChild(el("div", { class: "bulk-row-body" }, [
+      titleInput,
+      el("span", { class: "bulk-row-parts", text: partsText }),
+      problem ? el("span", { class: "bulk-row-warn", text: `⚠ ${problem}` }) : null,
+    ]));
+    els.bulkList.appendChild(row);
+  });
+}
+
+function showBulkErrors(errors) {
+  els.bulkErrorList.innerHTML = "";
+  errors.forEach((e) => els.bulkErrorList.appendChild(el("li", { text: e })));
+  els.bulkErrors.hidden = false;
+}
+
+/**
+ * Phase 1 (no writes): check every ticked test and build what's needed
+ * to create it. Returns { jobs, errors }. Nothing touches the Question
+ * Bank until every test has passed, so a bad file can't leave half an
+ * import behind.
+ */
+function prepareBulkJobs(categoryName) {
+  const jobs = [];
+  const errors = [];
+  bulkGroups.forEach((group, i) => {
+    if (!group.include) return;
+    const label = `Test ${i + 1}${group.title ? ` "${group.title}"` : ""}`;
+    const title = (group.title || "").trim();
+    if (!title) { errors.push(`${label}: type a title.`); return; }
+    const names = group.parts.map((p) => p.sectionName);
+    if (names.some((n, k) => names.indexOf(n) !== k)) { errors.push(`${label}: two parts have the same section name.`); return; }
+    const overrides = { title, ...(categoryName ? { categoryName } : {}) };
+
+    if (group.parts.length === 1) {
+      const p = group.parts[0];
+      if (p.kind === "source") {
+        const plan = buildImportPlan({ tests: [{ ...p.test, ...overrides }] });
+        if (!plan.valid) { plan.errors.forEach((e) => errors.push(`${label}: ${e}`)); return; }
+        jobs.push({ title, kind: "plan", plan });
+      } else {
+        jobs.push({ title, kind: "direct", part: p, overrides });
+      }
+      return;
+    }
+
+    if (group.parts.every((p) => p.kind === "source")) {
+      const merged = mergeSourceTests(group.parts.map((p) => ({ test: p.test, sectionName: p.sectionName })), { title, categoryName });
+      const plan = buildImportPlan(merged);
+      if (!plan.valid) { plan.errors.forEach((e) => errors.push(`${label}: ${e}`)); return; }
+      jobs.push({ title, kind: "plan", plan });
+      return;
+    }
+
+    const plans = new Map();
+    for (const p of group.parts) {
+      if (p.kind !== "source") continue;
+      const plan = buildImportPlan({ tests: [p.test] });
+      if (!plan.valid) { plan.errors.forEach((e) => errors.push(`${label} (${p.sectionName}): ${e}`)); return; }
+      plans.set(p, plan);
+    }
+    jobs.push({ title, kind: "mixed", parts: group.parts, plans, meta: { title, categoryName } });
+  });
+  return { jobs, errors };
+}
+
+function runBulkImport() {
+  els.bulkErrors.hidden = true;
+  const categoryName = els.bulkCategoryInput.value.trim();
+  const duplicateResolution = els.bulkDuplicateSelect.value === "create-copy" ? "create-copy" : "use-existing";
+  const { jobs, errors } = prepareBulkJobs(categoryName);
+  if (errors.length > 0) { showBulkErrors(errors); return; }
+  if (jobs.length === 0) { showBulkErrors(["Tick at least one test."]); return; }
+
+  els.bulkImportBtn.disabled = true;
+  els.bulkImportBtn.textContent = "Importing…";
+  const created = [];
+  const failed = [];
+  jobs.forEach((job) => {
+    try {
+      let draft;
+      if (job.kind === "plan") {
+        draft = commitImportPlan(job.plan, { mode: "new", duplicateResolution }).draft;
+      } else if (job.kind === "direct") {
+        const p = job.part;
+        draft = p.kind === "v2" ? importDocumentToDraft({ ...p.json, ...job.overrides }) : importLegacyV1Test({ ...p.test, ...job.overrides });
+        draft = { ...draft, id: generateId("test") }; // never overwrite an existing draft that happens to share the file's id
+      } else {
+        const drafts = job.parts.map((p) => {
+          if (p.kind === "v2") return { draft: importDocumentToDraft(p.json), sectionName: p.sectionName };
+          if (p.kind === "legacy") return { draft: importLegacyV1Test(p.test), sectionName: p.sectionName };
+          return { draft: commitImportPlan(job.plans.get(p), { mode: "new", duplicateResolution }).draft, sectionName: p.sectionName };
+        });
+        draft = mergeDrafts(drafts, job.meta);
+      }
+      saveDraft(draft);
+      const questions = (draft.sections || []).reduce((sum, s) => sum + (s.groups || []).reduce((gs, g) => gs + (g.questions || []).length, 0), 0);
+      created.push({ draft, questions });
+    } catch (err) {
+      failed.push(`${job.title}: ${err.message || "import failed"}`);
+    }
+  });
+
+  els.bulkImportBtn.disabled = false;
+  els.bulkImportBtn.textContent = "Import";
+  renderBulkDone(created, failed);
+}
+
+function renderBulkDone(created, failed) {
+  els.bulkSetup.hidden = true;
+  els.bulkDone.hidden = false;
+  els.bulkDoneLine.textContent = `✓ ${created.length} test${created.length === 1 ? "" : "s"} imported as drafts.${failed.length ? ` ${failed.length} failed.` : ""}`;
+  els.bulkDoneLine.className = `import-report-line ${failed.length ? "bad" : "ok"}`;
+  els.bulkDoneList.innerHTML = "";
+  created.forEach(({ draft, questions }) => {
+    const sections = (draft.sections || []).map((s) => s.title).join(" + ");
+    els.bulkDoneList.appendChild(el("li", {}, [
+      el("a", { href: `editor.html?id=${encodeURIComponent(draft.id)}`, text: draft.title }),
+      el("span", { text: `${sections} · ${questions} question${questions === 1 ? "" : "s"}` }),
+    ]));
+  });
+  failed.forEach((f) => els.bulkDoneList.appendChild(el("li", { class: "bulk-failed" }, [el("span", { text: `✗ ${f}` })])));
+  showToast(`Imported ${created.length} test${created.length === 1 ? "" : "s"}`, failed.length ? "error" : "success");
 }
 
 /** Already-unambiguous shapes (clean v2 re-import, or legacy v1 with its own round-trip group metadata) skip the passage/section preview entirely — there's nothing in them that needs a judgment call. */
@@ -527,6 +726,10 @@ function bindEvents() {
 
   els.mergeCancelBtn.addEventListener("click", () => { mergeParts = []; showStep("upload"); });
   els.mergeContinueBtn.addEventListener("click", continueMerge);
+
+  els.bulkCancelBtn.addEventListener("click", () => { bulkAllParts = []; bulkGroups = []; showStep("upload"); });
+  els.bulkOneTestBtn.addEventListener("click", () => openMergeStep(bulkAllParts));
+  els.bulkImportBtn.addEventListener("click", runBulkImport);
 
   els.previewCancelBtn.addEventListener("click", () => { window.location.href = "index.html"; });
   els.previewImportBtn.addEventListener("click", performImport);
