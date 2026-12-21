@@ -91,3 +91,57 @@
   .import-stat-grid { grid-template-columns: repeat(2, 1fr); }
   .import-report-columns { grid-template-columns: 1fr; }
 }
+
+/* ---------- Merge step (Theory + Practical -> one test) ---------- */
+.import-drop-hint { font-size: 0.8rem; color: var(--color-text-muted); margin: 6px 0 0; }
+.merge-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.merge-field { display: flex; flex-direction: column; gap: 6px; }
+.merge-field-label { font-size: 0.8rem; font-weight: 700; color: var(--color-text-muted); }
+.merge-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.merge-input:focus { outline: 2px solid var(--color-primary-light); border-color: var(--color-primary); }
+.merge-parts { display: flex; flex-direction: column; gap: 10px; }
+.merge-part {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+}
+.merge-part-include { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.merge-part-include input { width: 18px; height: 18px; margin: 0; cursor: pointer; }
+.merge-part-num {
+  width: 28px; height: 28px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 0.85rem;
+  background: var(--color-primary-light); color: var(--color-primary-dark);
+}
+.merge-part-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.merge-part-source { font-size: 0.8rem; color: var(--color-text-muted); word-break: break-word; }
+.merge-part-moves { display: flex; flex-direction: column; gap: 4px; }
+.merge-move-btn {
+  font: inherit; font-size: 0.8rem; line-height: 1;
+  padding: 6px 9px; cursor: pointer;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.merge-move-btn:disabled { opacity: 0.35; cursor: default; }
+.merge-time-note { margin: 12px 0 0; }
+
+@media (max-width: 600px) {
+  .merge-fields { grid-template-columns: 1fr; }
+}

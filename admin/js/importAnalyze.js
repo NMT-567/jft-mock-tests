@@ -139,7 +139,8 @@ export function detectGroups(rawQuestions) {
 function majoritySectionLabel(children) {
   const counts = new Map();
   children.forEach((c) => {
-    const label = (c.section || "").trim();
+    // __forcedSection: set only by importMerge.js (Theory/Practical merge) — the admin's own choice, so it wins.
+    const label = (c.__forcedSection || c.section || "").trim();
     if (!label) return;
     counts.set(label, (counts.get(label) || 0) + 1);
   });
@@ -152,6 +153,10 @@ function majoritySectionLabel(children) {
 }
 
 function strongSignal(item) {
+  // Set only by importMerge.js when merging parts (e.g. Theory + Practical)
+  // into one test — the admin named this section on purpose, so it beats
+  // every other signal, including the header/child "Reading" default.
+  if (item.raw && item.raw.__forcedSection) return [item.raw.__forcedSection, "high"];
   if (item.kind === "header" || item.kind === "child") return ["Reading", "high"];
   const raw = item.raw;
   // Trust the source document's own `section` field first, VERBATIM —

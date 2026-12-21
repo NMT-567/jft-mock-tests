@@ -8,8 +8,9 @@
 import { hidePageLoader, initThemeToggle } from "../../js/utils.js?v=6";
 import { saveDraft, listDrafts } from "./storage.js?v=3";
 import { el, showToast, formatUpdatedAt } from "./components.js?v=3";
-import { buildImportPlan, commitImportPlan, runIntegrityCheck } from "./importAnalyze.js?v=3";
+import { buildImportPlan, commitImportPlan, runIntegrityCheck } from "./importAnalyze.js?v=5";
 import { importDocumentToDraft, importLegacyV1Test } from "./import.js?v=6";
+import { guessSectionName, sortPartsTheoryFirst, guessMergedTitle, totalDuration, mergeSourceTests, mergeDrafts } from "./importMerge.js?v=1";
 
 const els = {
   darkModeToggle: document.getElementById("darkModeToggle"),
@@ -43,12 +44,24 @@ const els = {
   successAmbiguousBlock: document.getElementById("successAmbiguousBlock"),
   successAmbiguousList: document.getElementById("successAmbiguousList"),
   openImportedTestBtn: document.getElementById("openImportedTestBtn"),
+
+  mergeDesc: document.getElementById("mergeDesc"),
+  mergeTitleInput: document.getElementById("mergeTitleInput"),
+  mergeCategoryInput: document.getElementById("mergeCategoryInput"),
+  mergePartsList: document.getElementById("mergePartsList"),
+  mergeTimeNote: document.getElementById("mergeTimeNote"),
+  mergeErrors: document.getElementById("mergeErrors"),
+  mergeErrorList: document.getElementById("mergeErrorList"),
+  mergeCancelBtn: document.getElementById("mergeCancelBtn"),
+  mergeContinueBtn: document.getElementById("mergeContinueBtn"),
 };
 
 let currentPlan = null;
 let currentFileName = "";
 let replaceTargetId = null;
 let committedDraft = null;
+/** Parts waiting in the Merge step: [{ fileName, kind: "source"|"legacy"|"v2", test?, json?, title, duration, sectionName, include }] */
+let mergeParts = [];
 
 function init() {
   initThemeToggle(els.darkModeToggle);
@@ -58,10 +71,12 @@ function init() {
 
 function showStep(step) {
   document.getElementById("uploadStep").hidden = step !== "upload";
+  document.getElementById("mergeStep").hidden = step !== "merge";
   document.getElementById("previewStep").hidden = step !== "preview";
   document.getElementById("successStep").hidden = step !== "success";
   document.querySelectorAll(".import-step").forEach((s) => {
-    s.classList.toggle("active", s.dataset.step === step);
+    // The Merge step is part of "1. Upload" in the step indicator.
+    s.classList.toggle("active", s.dataset.step === (step === "merge" ? "upload" : step));
     s.classList.toggle("done", (step === "preview" && s.dataset.step === "upload") || (step === "success" && s.dataset.step !== "success"));
   });
 }
@@ -69,24 +84,68 @@ function showStep(step) {
 /* =========================================================
    UPLOAD + VALIDATE
    ========================================================= */
-async function handleFile(file) {
-  currentFileName = file.name;
-  els.validationErrors.hidden = true;
-
+/** Reads one file as JSON. Returns { json } or { error }. */
+async function readJsonFile(file) {
   let text;
   try {
     text = await file.text();
   } catch (err) {
-    showValidationErrors(["Couldn't read that file."]);
-    return;
+    return { error: `${file.name}: couldn't read that file.` };
   }
-  let json;
   try {
-    json = JSON.parse(text);
+    return { json: JSON.parse(text) };
   } catch (err) {
-    showValidationErrors(["That file isn't valid JSON."]);
+    return { error: `${file.name}: that file isn't valid JSON.` };
+  }
+}
+
+/**
+ * Entry point for the file picker / drop zone. One file with one test
+ * keeps the original flow exactly. Two or more files — or one file
+ * whose tests[] holds two or more tests — go to the Merge step, where
+ * each part becomes one section (e.g. Theory + Practical).
+ */
+async function handleFiles(fileList) {
+  const files = Array.from(fileList || []).filter(Boolean);
+  if (files.length === 0) return;
+  els.validationErrors.hidden = true;
+
+  const parts = [];
+  const errors = [];
+  for (const file of files) {
+    const { json, error } = await readJsonFile(file);
+    if (error) { errors.push(error); continue; }
+    if (Array.isArray(json.sections)) {
+      parts.push({ fileName: file.name, kind: "v2", json, title: json.title || "", duration: json.duration });
+    } else if (Array.isArray(json.tests) && json.tests.length > 0) {
+      json.tests.forEach((test) => {
+        const isLegacy = Array.isArray(test.questions) && test.questions.some((q) => q.groupId && q.groupType);
+        parts.push({ fileName: file.name, kind: isLegacy ? "legacy" : "source", test, title: test.title || "", duration: test.duration });
+      });
+    } else if (files.length === 1) {
+      // Let the single-file path give its usual specific message.
+      currentFileName = file.name;
+      handleJson(json);
+      return;
+    } else {
+      const foundKeys = Object.keys(json || {}).slice(0, 6).join(", ") || "(empty object)";
+      errors.push(Array.isArray(json && json.tests)
+        ? `${file.name}: its tests[] array is empty — nothing to import.`
+        : `${file.name}: has neither a sections[] nor a tests[] array — found: ${foundKeys}.`);
+    }
+  }
+  if (errors.length > 0) { showValidationErrors(errors); return; }
+
+  if (parts.length === 1) {
+    currentFileName = files[0].name;
+    handleJson(files.length === 1 && parts[0].kind !== "v2" ? { tests: [parts[0].test] } : parts[0].json || { tests: [parts[0].test] });
     return;
   }
+  openMergeStep(parts);
+}
+
+/** Original single-file flow (unchanged behaviour). */
+function handleJson(json) {
 
   // Files already in this admin's own v2 export shape (sections[] at the
   // top level — e.g. re-importing a file this admin exported earlier)
@@ -127,6 +186,142 @@ async function handleFile(file) {
 
   const foundKeys = Object.keys(json).slice(0, 6).join(", ") || "(empty object)";
   showValidationErrors([`This file has neither a sections[] nor a tests[] array — found: ${foundKeys}.`]);
+}
+
+/* =========================================================
+   MERGE (2+ parts -> one test, one section per part)
+   ========================================================= */
+function openMergeStep(parts) {
+  mergeParts = sortPartsTheoryFirst(
+    parts.map((p, i) => ({ ...p, sectionName: guessSectionName(p.title, p.fileName, i), include: true }))
+  );
+  const fileNames = [...new Set(parts.map((p) => p.fileName))];
+  els.mergeDesc.textContent = `${parts.length} parts found in ${fileNames.join(" + ")}. Each part becomes one section of a single test. Untick a part to leave it out.`;
+  els.mergeTitleInput.value = guessMergedTitle(mergeParts.map((p) => p.title));
+  const firstCategory = mergeParts
+    .map((p) => (p.test ? p.test.categoryName : p.json && p.json.categoryName) || "")
+    .find((c) => c && c !== "General");
+  const looksWarehouse = mergeParts.some((p) => /warehouse|倉庫/i.test(`${p.title} ${p.fileName}`));
+  els.mergeCategoryInput.value = firstCategory || (looksWarehouse ? "SSW Warehouse" : "");
+  els.mergeErrors.hidden = true;
+  renderMergeParts();
+  showStep("merge");
+}
+
+function renderMergeParts() {
+  els.mergePartsList.innerHTML = "";
+  mergeParts.forEach((part, i) => {
+    const include = el("input", { type: "checkbox", checked: part.include ? "" : null, "aria-label": "Include this part" });
+    include.addEventListener("change", () => { part.include = include.checked; updateMergeTimeNote(); });
+
+    const nameInput = el("input", { type: "text", class: "merge-input", value: part.sectionName, maxlength: "100", "aria-label": "Section name" });
+    nameInput.addEventListener("input", () => { part.sectionName = nameInput.value; updateMergeTimeNote(); });
+
+    const qCount = part.test && Array.isArray(part.test.questions) ? part.test.questions.length : null;
+    const sourceText = `${part.title || "Untitled"} — ${part.fileName}${qCount !== null ? ` · ${qCount} records` : ""}`;
+
+    const up = el("button", { type: "button", class: "merge-move-btn", text: "▲", "aria-label": "Move up", disabled: i === 0 ? "" : null });
+    const down = el("button", { type: "button", class: "merge-move-btn", text: "▼", "aria-label": "Move down", disabled: i === mergeParts.length - 1 ? "" : null });
+    up.addEventListener("click", () => moveMergePart(i, -1));
+    down.addEventListener("click", () => moveMergePart(i, 1));
+
+    els.mergePartsList.appendChild(
+      el("div", { class: "merge-part" }, [
+        el("label", { class: "merge-part-include", title: "Include this part" }, [include, el("span", { class: "merge-part-num", text: String(i + 1) })]),
+        el("div", { class: "merge-part-body" }, [nameInput, el("span", { class: "merge-part-source", text: sourceText })]),
+        el("div", { class: "merge-part-moves" }, [up, down]),
+      ])
+    );
+  });
+  updateMergeTimeNote();
+}
+
+function moveMergePart(index, delta) {
+  const target = index + delta;
+  if (target < 0 || target >= mergeParts.length) return;
+  [mergeParts[index], mergeParts[target]] = [mergeParts[target], mergeParts[index]];
+  renderMergeParts();
+}
+
+function updateMergeTimeNote() {
+  const included = mergeParts.filter((p) => p.include);
+  const total = totalDuration(included);
+  if (total === null) {
+    els.mergeTimeNote.textContent = "Time limit: not every part has one — set it in the editor after import.";
+    return;
+  }
+  const detail = included.map((p) => `${(p.sectionName || "").trim() || "?"} ${p.duration} min`).join(" + ");
+  els.mergeTimeNote.textContent = `Time limit: ${total} min (${detail}). You can change it in the editor.`;
+}
+
+function showMergeErrors(errors) {
+  els.mergeErrorList.innerHTML = "";
+  errors.forEach((e) => els.mergeErrorList.appendChild(el("li", { text: e })));
+  els.mergeErrors.hidden = false;
+}
+
+function continueMerge() {
+  els.mergeErrors.hidden = true;
+  const title = els.mergeTitleInput.value.trim();
+  const categoryName = els.mergeCategoryInput.value.trim();
+  const included = mergeParts.filter((p) => p.include);
+
+  if (included.length === 0) { showMergeErrors(["Tick at least one part."]); return; }
+
+  // Only one part left: import it on its own through the normal flow.
+  if (included.length === 1) {
+    const p = included[0];
+    currentFileName = p.fileName;
+    const overrides = { ...(title ? { title } : {}), ...(categoryName ? { categoryName } : {}) };
+    handleJson(p.kind === "v2" ? { ...p.json, ...overrides } : { tests: [{ ...p.test, ...overrides }] });
+    return;
+  }
+
+  const errors = [];
+  if (!title) errors.push("Type a test title.");
+  const names = included.map((p) => (p.sectionName || "").trim());
+  if (names.some((n) => !n)) errors.push("Every section needs a name.");
+  const dupes = names.filter((n, i) => n && names.indexOf(n) !== i);
+  if (dupes.length > 0) errors.push(`Section names must be different: "${[...new Set(dupes)].join('", "')}".`);
+  if (errors.length > 0) { showMergeErrors(errors); return; }
+  included.forEach((p, i) => { p.sectionName = names[i]; });
+
+  currentFileName = [...new Set(included.map((p) => p.fileName))].join(" + ");
+
+  // Best path: every part is the tests[].questions[] source shape ->
+  // one merged source document -> the normal Preview step.
+  if (included.every((p) => p.kind === "source")) {
+    const merged = mergeSourceTests(included.map((p) => ({ test: p.test, sectionName: p.sectionName })), { title, categoryName });
+    const plan = buildImportPlan(merged);
+    if (!plan.valid) { showMergeErrors(plan.errors); return; }
+    currentPlan = plan;
+    renderPreview(plan);
+    showStep("preview");
+    return;
+  }
+
+  // Mixed / v2 / legacy files: import each part to a draft, then merge.
+  // Validate every source part BEFORE anything is written to the bank.
+  const plans = new Map();
+  for (const p of included) {
+    if (p.kind !== "source") continue;
+    const plan = buildImportPlan({ tests: [p.test] });
+    if (!plan.valid) { showMergeErrors(plan.errors.map((e) => `${p.sectionName}: ${e}`)); return; }
+    plans.set(p, plan);
+  }
+  let mergedDraft;
+  try {
+    const drafts = included.map((p) => {
+      if (p.kind === "v2") return { draft: importDocumentToDraft(p.json), sectionName: p.sectionName };
+      if (p.kind === "legacy") return { draft: importLegacyV1Test(p.test), sectionName: p.sectionName };
+      return { draft: commitImportPlan(plans.get(p), { mode: "new", duplicateResolution: "use-existing" }).draft, sectionName: p.sectionName };
+    });
+    mergedDraft = mergeDrafts(drafts, { title, categoryName });
+  } catch (err) {
+    showMergeErrors([err.message || "Merge failed."]);
+    return;
+  }
+  quickImport(() => mergedDraft);
 }
 
 /** Already-unambiguous shapes (clean v2 re-import, or legacy v1 with its own round-trip group metadata) skip the passage/section preview entirely — there's nothing in them that needs a judgment call. */
@@ -312,16 +507,15 @@ function renderSuccess(report) {
 function bindEvents() {
   els.importDropZone.addEventListener("click", () => els.importFileInput.click());
   els.importFileInput.addEventListener("change", (e) => {
-    const file = e.target.files[0];
-    if (file) handleFile(file);
+    handleFiles(e.target.files);
+    e.target.value = ""; // so choosing the same file(s) again still fires "change"
   });
   els.importDropZone.addEventListener("dragover", (e) => { e.preventDefault(); els.importDropZone.classList.add("drag-active"); });
   els.importDropZone.addEventListener("dragleave", () => els.importDropZone.classList.remove("drag-active"));
   els.importDropZone.addEventListener("drop", (e) => {
     e.preventDefault();
     els.importDropZone.classList.remove("drag-active");
-    const file = e.dataTransfer.files[0];
-    if (file) handleFile(file);
+    handleFiles(e.dataTransfer.files);
   });
 
   document.querySelectorAll('input[name="importMode"]').forEach((radio) => {
@@ -330,6 +524,9 @@ function bindEvents() {
       els.replaceTargetList.hidden = mode !== "replace";
     });
   });
+
+  els.mergeCancelBtn.addEventListener("click", () => { mergeParts = []; showStep("upload"); });
+  els.mergeContinueBtn.addEventListener("click", continueMerge);
 
   els.previewCancelBtn.addEventListener("click", () => { window.location.href = "index.html"; });
   els.previewImportBtn.addEventListener("click", performImport);

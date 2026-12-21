@@ -7,7 +7,7 @@
 <link rel="icon" href="../assets/icons/logo.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="../css/style.css?v=9" />
 <link rel="stylesheet" href="css/style.css?v=5" />
-<link rel="stylesheet" href="css/import.css?v=1" />
+<link rel="stylesheet" href="css/import.css?v=2" />
 <link rel="stylesheet" href="css/responsive.css?v=5" />
 </head>
 <body>
@@ -45,12 +45,52 @@
 
       <div class="import-drop-zone" id="importDropZone">
         <p>Click to choose a file, or drag it here.</p>
+        <p class="import-drop-hint">To merge parts into one test (for example Theory + Practical), choose both files together.</p>
       </div>
-      <input type="file" id="importFileInput" accept="application/json,.json" hidden />
+      <input type="file" id="importFileInput" accept="application/json,.json" multiple hidden />
 
       <div class="import-validation-errors" id="validationErrors" hidden>
         <h3>This file can't be imported yet:</h3>
         <ul class="validation-error-list" id="validationErrorList"></ul>
+      </div>
+    </section>
+
+    <!-- STEP: MERGE (only when 2+ tests are chosen) -->
+    <section class="import-panel" id="mergeStep" hidden>
+      <h1 class="import-panel-title">Merge into One Test</h1>
+      <p class="import-panel-desc" id="mergeDesc"></p>
+
+      <div class="merge-fields">
+        <label class="merge-field">
+          <span class="merge-field-label">Test title</span>
+          <input type="text" id="mergeTitleInput" class="merge-input" maxlength="200" />
+        </label>
+        <label class="merge-field">
+          <span class="merge-field-label">Category</span>
+          <input type="text" id="mergeCategoryInput" class="merge-input" maxlength="100" list="mergeCategoryOptions" />
+          <datalist id="mergeCategoryOptions">
+            <option value="JFT-Basic"></option>
+            <option value="SSW Warehouse"></option>
+            <option value="SSW Nursing Care"></option>
+            <option value="SSW Food Service"></option>
+            <option value="SSW Food Manufacturing"></option>
+            <option value="SSW Agriculture"></option>
+            <option value="SSW Building Cleaning"></option>
+          </datalist>
+        </label>
+      </div>
+
+      <h3 class="import-subheading">Sections (in this order)</h3>
+      <div class="merge-parts" id="mergePartsList"></div>
+      <p class="import-panel-desc merge-time-note" id="mergeTimeNote"></p>
+
+      <div class="import-validation-errors" id="mergeErrors" hidden>
+        <ul class="validation-error-list" id="mergeErrorList"></ul>
+      </div>
+
+      <div class="modal-actions import-actions">
+        <button type="button" class="btn btn-secondary" id="mergeCancelBtn">Cancel</button>
+        <button type="button" class="btn btn-primary" id="mergeContinueBtn">Continue</button>
       </div>
     </section>
 
@@ -151,6 +191,10 @@
 
   </main>
 
-  <script type="module" src="js/importPage.js?v=5"></script>
+  <footer class="site-footer">
+    <p>&copy; 2026 NihongoMockTest. All rights reserved.</p>
+  </footer>
+
+  <script type="module" src="js/importPage.js?v=7"></script>
 </body>
 </html>
