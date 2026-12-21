@@ -7,7 +7,7 @@
  * this file only renders them, it never recalculates scoring itself, so
  * there's exactly one place the scoring logic lives.
  */
-import { loadResult, loadResultIfForAttempt } from "./storage.js?v=9";
+import { loadResult, loadResultIfForAttempt } from "./storage.js?v=10";
 import { supabase } from "./supabaseClient.js?v=1";
 import { requireAuth } from "./auth.js?v=5";
 import { hidePageLoader, initThemeToggle, stampYear, getQueryParam, initPinchZoom } from "./utils.js?v=6";

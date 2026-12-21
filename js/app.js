@@ -8,7 +8,7 @@
  */
 import { requireAuth, getSession, signOut } from "./auth.js?v=5";
 import { supabase } from "./supabaseClient.js?v=1";
-import { hasActiveSession, loadSession, clearSession } from "./storage.js?v=8";
+import { hasActiveSession, loadSession, clearSession } from "./storage.js?v=10";
 import { hidePageLoader, initThemeToggle, stampYear, escapeHtml } from "./utils.js?v=6";
 
 const els = {

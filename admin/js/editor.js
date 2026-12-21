@@ -29,7 +29,7 @@ import { loadDraft, saveDraft, setLastOpenedDraftId } from "./storage.js?v=3";
 import { el, generateId, showToast, readFileAsDataUrl, confirmDialog } from "./components.js?v=3";
 import { validateDraft, isQuestionComplete, checkBrokenMedia } from "./validator.js?v=8";
 import { downloadExport, buildExportDocument, isQuestionRequired } from "./export.js?v=10";
-import { renderGroupPreview } from "./preview.js?v=13";
+import { renderGroupPreview } from "./preview.js?v=14";
 import { hidePageLoader, initThemeToggle, debounce, getQueryParam } from "../../js/utils.js?v=6";
 import { newBankEntry, getBankEntry, saveBankEntry, listBankEntries, computeUsageCounts } from "./questionBank.js?v=4";
 

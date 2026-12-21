@@ -10,7 +10,7 @@ import { loadTest, findQuestionLocation } from "./loader.js?v=9";
 import { ExamTimer, getTimerState, formatTime } from "./timer.js?v=5";
 import { renderPalette, updatePaletteState, computeSummary, computeGroupCompletion } from "./palette.js?v=3";
 import { bindArrowKeyNavigation, resolveJumpQuestionId, bindSwipeToClose } from "./navigation.js?v=3";
-import { saveSession, loadSession, clearSession, saveResult, startOrResumeAttempt, startFreshAttempt, submitAttemptServerSide } from "./storage.js?v=8";
+import { saveSession, loadSession, clearSession, saveResult, startOrResumeAttempt, startFreshAttempt, submitAttemptServerSide } from "./storage.js?v=10";
 import { requireAuth } from "./auth.js?v=5";
 import { hidePageLoader, initThemeToggle, debounce } from "./utils.js?v=6";
 import { buildSharedBlock, buildQuestionBlock } from "./groupRenderer.js?v=8";
@@ -1076,6 +1076,15 @@ function showSectionTransition(onDone) {
  * leaving for the result page. Shows a short message (no
  * from/arrow-to-next-section row, since there's nothing "next" to name)
  * then calls onDone(), which callers use to actually navigate.
+ *
+ * Deliberately shorter than showSectionTransition()'s own timing: by
+ * the time this runs, the attempt is ALREADY confirmed persisted
+ * server-side (both callers only reach this after a successful
+ * submitAttemptServerSide()) — this delay is pure post-persistence
+ * animation, never a stand-in for unfinished work, so there's no
+ * correctness reason to hold it at the longer duration. Still keeps a
+ * brief, real "Exam Submitted" confirmation rather than navigating
+ * instantly with zero acknowledgment.
  */
 function showFinishTransition(message, onDone) {
   els.sectionTransitionLabel.textContent = message;
@@ -1090,7 +1099,7 @@ function showFinishTransition(message, onDone) {
       els.sectionTransitionOverlay.hidden = true;
       onDone();
     }, 200);
-  }, 1100);
+  }, 500);
 }
 
 function refreshPaletteAndSummary() {
@@ -1260,6 +1269,7 @@ async function submitTest(isAutoSubmit = false) {
     return;
   }
 
+  saveResult(serverResult, state.attemptId);
   clearSession();
   allowUnload = true;
   const resultParams = new URLSearchParams(window.location.search);

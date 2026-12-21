@@ -51,10 +51,15 @@ export function hasActiveSession(testId) {
   return true;
 }
 
-/** Persist the final computed result for the Result + Review pages to read. */
-export function saveResult(result) {
+/** Persist the final computed result for the Result + Review pages to
+ * read. attemptId is optional (the admin-preview path has no real
+ * attempt row) — when provided, it's what loadResultIfForAttempt()
+ * below checks before ever trusting this cached copy for a specific
+ * attempt, so a stale/different attempt's cached result can never be
+ * shown by mistake. */
+export function saveResult(result, attemptId = null) {
   try {
-    localStorage.setItem(RESULT_KEY, JSON.stringify(result));
+    localStorage.setItem(RESULT_KEY, JSON.stringify({ attemptId, result }));
     return true;
   } catch (err) {
     console.error("storage.saveResult failed", err);
@@ -62,12 +67,41 @@ export function saveResult(result) {
   }
 }
 
+function readStoredResultEnvelope() {
+  const raw = localStorage.getItem(RESULT_KEY);
+  if (!raw) return null;
+  const parsed = JSON.parse(raw);
+  // Backward-compat: a value written before this {attemptId, result}
+  // wrapper existed was just the bare result object — treat that shape
+  // as attemptId: null (never matches a real attempt lookup, same as
+  // today's admin-preview writes).
+  return parsed && typeof parsed === "object" && "result" in parsed ? parsed : { attemptId: null, result: parsed };
+}
+
 export function loadResult() {
   try {
-    const raw = localStorage.getItem(RESULT_KEY);
-    return raw ? JSON.parse(raw) : null;
+    return readStoredResultEnvelope()?.result ?? null;
   } catch (err) {
     console.error("storage.loadResult failed", err);
+    return null;
+  }
+}
+
+/** Fast, safe path for result.html: returns the locally-cached result
+ * ONLY if it was saved for this exact attemptId — otherwise null, so
+ * the caller falls back to fetching from Supabase exactly as before.
+ * This is what lets the page a student lands on immediately after
+ * submitting skip an entirely avoidable second network round-trip for
+ * data the browser already has in memory from the submission response
+ * — while never risking showing the wrong attempt's result for any
+ * other case (viewing a past attempt from the dashboard, a fresh
+ * session, cleared storage, etc.). */
+export function loadResultIfForAttempt(attemptId) {
+  try {
+    const envelope = readStoredResultEnvelope();
+    return envelope && envelope.attemptId === attemptId ? envelope.result : null;
+  } catch (err) {
+    console.error("storage.loadResultIfForAttempt failed", err);
     return null;
   }
 }
