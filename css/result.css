@@ -262,3 +262,8 @@ html[data-theme="dark"] .result-motivation-card.tier-low h2, html[data-theme="da
   .jft-score-big { font-size: 2rem; }
   .score-range-bar { max-width: 100%; }
 }
+
+/* Skills tests (body.result-skills, set by js/result.js): also show the
+   Japanese section names (学科試験 / 実技試験) and the Japanese pass/fail line. */
+.result-skills .section-result-name-ja { display: block; font-size: 0.78rem; color: var(--color-text-muted); font-weight: 600; }
+.result-skills #resultMessageJa { display: block; }

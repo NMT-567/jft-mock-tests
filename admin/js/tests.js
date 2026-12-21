@@ -7,7 +7,7 @@
  */
 import { requireAdminSession } from "./adminAuth.js?v=2";
 import { supabase } from "../../js/supabaseClient.js?v=1";
-import { listSupabaseTests, setTestStatus, deleteSupabaseTest } from "./publish.js?v=5";
+import { listSupabaseTests, setTestStatus, deleteSupabaseTest } from "./publish.js?v=6";
 import { hidePageLoader, initThemeToggle, stampYear } from "../../js/utils.js?v=6";
 import { showToast, confirmDialog } from "./components.js?v=3";
 import { categoryBadge, loadSavedTab, renderCategoryTabs, inTab } from "./categoryTabs.js?v=1";

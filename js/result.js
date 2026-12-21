@@ -7,7 +7,7 @@
  * this file only renders them, it never recalculates scoring itself, so
  * there's exactly one place the scoring logic lives.
  */
-import { loadResult } from "./storage.js?v=8";
+import { loadResult, loadResultIfForAttempt } from "./storage.js?v=9";
 import { supabase } from "./supabaseClient.js?v=1";
 import { requireAuth } from "./auth.js?v=5";
 import { hidePageLoader, initThemeToggle, stampYear, getQueryParam, initPinchZoom } from "./utils.js?v=6";
@@ -85,11 +85,17 @@ async function init() {
   // Viewing a past attempt from the dashboard's "My Results"/"View Last
   // Result" links (result.html?attemptId=...) reads that specific attempt
   // from Supabase — RLS only returns it if it's the caller's own row (or
-  // the caller is an admin). Otherwise, this is the page a student lands
-  // on right after submitting, which still reads the local just-saved
-  // copy — no network round-trip needed for the common case.
+  // the caller is an admin). The one exception: if this is the page a
+  // student lands on right after submitting THIS SAME attempt, the
+  // browser already has the full result in memory from the submission
+  // response (see exam.js's submitTest(), which now saves it tagged with
+  // its own attemptId) — loadResultIfForAttempt() only returns it when
+  // the tag matches this exact attemptId, so an entirely avoidable
+  // second network round-trip is skipped for that one common case
+  // without ever risking showing a stale/different attempt's result for
+  // any other case.
   const attemptId = getQueryParam("attemptId");
-  const result = attemptId ? await loadResultFromAttempt(attemptId) : loadResult();
+  const result = attemptId ? loadResultIfForAttempt(attemptId) ?? (await loadResultFromAttempt(attemptId)) : loadResult();
   if (!result) {
     els.resultTestMeta.textContent = "No completed attempt found.";
     els.resultHeaderTitle.textContent = "Result";
@@ -130,6 +136,9 @@ async function render(result) {
   els.resultTestMeta.textContent = `${result.studentName} · ${result.testTitle}`;
 
   await renderHeader(result);
+  // Skills tests (SSW…) show their Japanese section names and pass/fail
+  // line too; JFT results keep the English-only layout unchanged.
+  document.body.classList.toggle("result-skills", rs.resultStyle === "skills");
   renderMotivation(result, rs, finalScore);
   renderScorePanel(result, rs, finalScore);
   renderSectionResults(sections, rs);
@@ -166,16 +175,31 @@ function formatResultDate(iso) {
   return `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${time}`;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Real count of this student's submitted attempts on this test, up to
  * and including this one — not fabricated, and gracefully omitted
  * (returns null) rather than guessed if it can't be determined. */
 async function computeAttemptNumber(result) {
   if (!result?.testId || !result?.submittedAt) return null;
   try {
+    // result.testId is the test's id INSIDE its content — for tests
+    // published from the editor that's the local draft id
+    // ("test-mxw..."), not the uuid test_attempts.test_id holds, and
+    // querying with it failed with HTTP 400 every time. Use the real
+    // uuid from this attempt's own row when testId isn't a uuid.
+    let testId = result.testId;
+    if (!UUID_RE.test(String(testId))) {
+      const attemptId = getQueryParam("attemptId");
+      if (!attemptId) return null;
+      const { data: row, error: rowError } = await supabase.from("test_attempts").select("test_id").eq("id", attemptId).single();
+      if (rowError || !row?.test_id) return null;
+      testId = row.test_id;
+    }
     const { count, error } = await supabase
       .from("test_attempts")
       .select("id", { count: "exact", head: true })
-      .eq("test_id", result.testId)
+      .eq("test_id", testId)
       .eq("status", "submitted")
       .lte("submitted_at", result.submittedAt);
     if (error || count == null) return null;
@@ -201,7 +225,7 @@ function renderMotivation(result, rs, finalScore) {
   if (pct >= 70) {
     tier = "tier-high";
     title = "Excellent Work!";
-    body = "Great job! Keep building your Japanese skills.";
+    body = rs.resultStyle === "skills" ? "Great job! Keep building your skills." : "Great job! Keep building your Japanese skills.";
   } else if (pct >= 40) {
     tier = "tier-mid";
     title = "Good Effort!";
@@ -245,11 +269,14 @@ function renderScorePanel(result, rs, finalScore) {
   const hasPassingScore = typeof rs.passingScore === "number" && Number.isFinite(rs.passingScore);
   const passingScore = hasPassingScore ? rs.passingScore : FALLBACK_RESULT_SETTINGS.passingScore;
 
-  els.scoreRangeValue.textContent = `${min} – ${max} points`;
-  els.jftScoreBig.innerHTML = `${finalScore} <span class="jft-score-unit">points</span>`;
+  // Skills tests (resultSettings.scoreUnit "%") show a percentage; JFT
+  // tests have no scoreUnit and keep "points" exactly as before.
+  const isPercent = rs.scoreUnit === "%";
+  els.scoreRangeValue.textContent = isPercent ? `${min} – ${max}%` : `${min} – ${max} points`;
+  els.jftScoreBig.innerHTML = `${finalScore} <span class="jft-score-unit">${isPercent ? "%" : "points"}</span>`;
   els.scoreRangeMinLabel.textContent = String(min);
   els.scoreRangeMaxLabel.textContent = String(max);
-  els.scorePassingLabel.textContent = hasPassingScore ? `Passing Score: ${passingScore}` : "";
+  els.scorePassingLabel.textContent = hasPassingScore ? `Passing Score: ${passingScore}${isPercent ? "%" : ""}` : "";
   // Gracefully omit the passing-score indicator entirely if this test
   // genuinely has none configured, rather than inventing a position for it.
   els.scorePassingMarker.style.display = hasPassingScore ? "" : "none";

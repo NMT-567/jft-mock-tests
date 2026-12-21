@@ -6,7 +6,7 @@
  * never visually drift from what students actually see in js/exam.js.
  */
 import { buildSharedBlock, buildQuestionBlock } from "../../js/groupRenderer.js?v=8";
-import { flattenDraftQuestions } from "./export.js?v=9";
+import { flattenDraftQuestions } from "./export.js?v=10";
 import { resolveGroupQuestions } from "./questionBank.js?v=4";
 
 /**

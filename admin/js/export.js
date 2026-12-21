@@ -28,6 +28,27 @@
  * students see always matches what the admin built.
  */
 import { getBankEntry } from "./questionBank.js?v=4";
+import { buildResultSettings } from "./resultPresets.js?v=1";
+
+/**
+ * REQUIRED BY DEFAULT: every question is required (students must answer
+ * it before Next / Submit) unless the admin made it optional in the
+ * editor, which sets entry.optional = true. Older bank entries only have
+ * `required: false` (the old default), and they become required too.
+ */
+export function isQuestionRequired(entry) {
+  return !entry || entry.optional !== true;
+}
+
+/** Sum of marks of every question in a draft. */
+function draftTotalMarks(draft) {
+  let total = 0;
+  (draft.sections || []).forEach((s) => (s.groups || []).forEach((g) => (g.questions || []).forEach((ref) => {
+    const e = getBankEntry(ref.id);
+    total += e && typeof e.marks === "number" ? e.marks : 1;
+  })));
+  return total;
+}
 
 function buildExportQuestion(ref) {
   const entry = getBankEntry(ref.id) || { id: ref.id, question: "", options: [], correctOption: null, explanation: "", marks: 1 };
@@ -38,7 +59,7 @@ function buildExportQuestion(ref) {
     correctOption: entry.correctOption ?? null,
     explanation: entry.explanation || "",
     marks: typeof entry.marks === "number" ? entry.marks : 1,
-    required: !!entry.required,
+    required: isQuestionRequired(entry),
     // Previously omitted here — a question's own image/audio (as
     // opposed to the group's shared media, which was already exported
     // via group.imageUrl/audioUrl below) was silently dropped from
@@ -90,7 +111,9 @@ export function buildExportDocument(draft) {
     duration: typeof draft.duration === "number" ? draft.duration : 60,
     noTimeLimit: !!draft.noTimeLimit,
     passMarks: typeof draft.passMarks === "number" ? draft.passMarks : null,
-    resultSettings: draft.resultSettings || null,
+    // Skills tests (SSW...) get percentage scoring + skills wording; every
+    // test gets readable section labels. See resultPresets.js.
+    resultSettings: buildResultSettings(draft, draftTotalMarks(draft)),
     securitySettings: draft.securitySettings || null,
     active: draft.active !== false,
     premium: !!draft.premium,

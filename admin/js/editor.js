@@ -28,7 +28,7 @@
 import { loadDraft, saveDraft, setLastOpenedDraftId } from "./storage.js?v=3";
 import { el, generateId, showToast, readFileAsDataUrl, confirmDialog } from "./components.js?v=3";
 import { validateDraft, isQuestionComplete, checkBrokenMedia } from "./validator.js?v=8";
-import { downloadExport, buildExportDocument } from "./export.js?v=9";
+import { downloadExport, buildExportDocument, isQuestionRequired } from "./export.js?v=10";
 import { renderGroupPreview } from "./preview.js?v=13";
 import { hidePageLoader, initThemeToggle, debounce, getQueryParam } from "../../js/utils.js?v=6";
 import { newBankEntry, getBankEntry, saveBankEntry, listBankEntries, computeUsageCounts } from "./questionBank.js?v=4";
@@ -869,7 +869,7 @@ function updateSelectionToolbar() {
 function bulkRequired(value) {
   const ordered = selectedRefsInOrder();
   if (ordered.length === 0) return;
-  ordered.forEach(({ ref }) => saveQuestionField(ref, { required: value }));
+  ordered.forEach(({ ref }) => saveQuestionField(ref, { required: value, optional: !value }));
   showToast(`Required ${value ? "ON" : "OFF"} for ${ordered.length} question(s)`);
   renderDoc();
   renderSidebar();
@@ -1297,7 +1297,7 @@ function computeScoreSummary() {
     section.groups.forEach((group) => {
       group.questions.forEach((ref) => {
         const entry = resolveRef(ref);
-        if (entry.required) requiredCount += 1;
+        if (isQuestionRequired(entry)) requiredCount += 1;
       });
     });
   });
@@ -1884,7 +1884,8 @@ function buildQuestionCard(ref, orderNumber, section, group, isStandalone, index
   const complete = isQuestionComplete(entry);
   const selected = selectedIds.has(ref.id);
   const card = el("div", {
-    class: "question-doc-card" + (entry.bookmarked ? " bookmarked" : "") + (selected ? " selected" : "") + (entry.required ? " required-flag" : ""),
+    // Required is the default now — only the exception (Optional) is marked.
+    class: "question-doc-card" + (entry.bookmarked ? " bookmarked" : "") + (selected ? " selected" : ""),
     id: `question-doc-${ref.id}`,
   });
 
@@ -1895,7 +1896,7 @@ function buildQuestionCard(ref, orderNumber, section, group, isStandalone, index
   const body = el("div", { class: "question-doc-body" });
 
   const topRow = el("div", { class: "question-doc-top-row" }, [el("span", { class: "question-doc-badge", text: `Q${orderNumber}` })]);
-  if (entry.required) topRow.appendChild(el("span", { class: "question-doc-required-tag", text: "Required" }));
+  if (!isQuestionRequired(entry)) topRow.appendChild(el("span", { class: "question-doc-required-tag", text: "Optional", style: "background: var(--color-surface-alt); color: var(--color-text-muted);" }));
   if (!complete) topRow.appendChild(el("span", { class: "question-doc-incomplete-flag", text: "Incomplete" }));
 
   const actions = el("div", { class: "question-doc-icon-actions" }, [
@@ -1925,7 +1926,8 @@ function buildQuestionCard(ref, orderNumber, section, group, isStandalone, index
     menuItems.push({ label: `Move To ${sectionIcon(s.id)} ${s.title}`, onClick: () => moveQuestionToSection(ref.id, s.id) });
   });
   menuItems.push(null);
-  menuItems.push({ label: entry.required ? "Required OFF" : "Required ON", onClick: () => { saveQuestionField(ref, { required: !entry.required }); renderDoc(); } });
+  const isReq = isQuestionRequired(entry);
+  menuItems.push({ label: isReq ? "Make optional (Required OFF)" : "Make required (Required ON)", onClick: () => { saveQuestionField(ref, { required: !isReq, optional: isReq }); renderDoc(); } });
   menuItems.push(null);
   menuItems.push({ label: "Delete", onClick: () => removeQuestionFromTest(ref.id), danger: true });
   actions.appendChild(buildThreeDotMenu(menuItems));
@@ -2137,7 +2139,7 @@ async function handlePublish() {
     return;
   }
 
-  const { getSession, getProfile, isAdmin, signInWithGoogle } = await import("../../js/auth.js?v=4");
+  const { getSession, getProfile, isAdmin, signInWithGoogle } = await import("../../js/auth.js?v=5");
   const session = await getSession();
   if (!session) {
     const wantsSignIn = await confirmDialog(
@@ -2156,7 +2158,7 @@ async function handlePublish() {
   els.publishBtn.disabled = true;
   els.publishBtn.textContent = "Publishing…";
   try {
-    const { publishDraftToSupabase } = await import("./publish.js?v=5");
+    const { publishDraftToSupabase } = await import("./publish.js?v=6");
     await publishDraftToSupabase(draft, "published", profile.id);
     showToast("Published — visible to authorized users on the dashboard.", "success");
   } catch (err) {

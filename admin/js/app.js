@@ -316,6 +316,13 @@ function openInfoDialog(ids) {
   const passInput = el("input", { type: "number", class: "text-input", min: "1", step: "1", inputmode: "numeric", value: single && typeof d0.passMarks === "number" ? String(d0.passMarks) : "", placeholder: keep || "needed to publish" });
   const noLimit = el("input", { type: "checkbox", checked: single && d0.noTimeLimit ? "" : null });
   const clearFolder = el("input", { type: "checkbox" });
+  const styleSelect = el("select", { class: "text-input" }, [
+    single ? null : el("option", { value: "__keep", text: "Keep as is" }),
+    el("option", { value: "", text: "Auto (SSW category → Skills)" }),
+    el("option", { value: "jft", text: "JFT style (10–250 points)" }),
+    el("option", { value: "skills", text: "Skills style (percentage %)" }),
+  ]);
+  styleSelect.value = single ? (d0.resultStyle || "") : "__keep";
   const errorsList = el("ul", { class: "info-errors", hidden: "" });
 
   const totals = drafts.map(totalMarksOf);
@@ -329,6 +336,7 @@ function openInfoDialog(ids) {
     field("Folder", folderInput),
     field("Time limit (min)", durationInput),
     field("Pass marks", passInput),
+    field("Result page style", styleSelect, true),
     single
       ? el("label", { class: "info-check info-field-wide" }, [noLimit, el("span", { text: "No time limit" })])
       : el("label", { class: "info-check info-field-wide" }, [clearFolder, el("span", { text: "Remove these tests from their folder" })]),
@@ -364,12 +372,14 @@ function openInfoDialog(ids) {
         d.noTimeLimit = noLimit.checked;
         if (duration !== undefined) d.duration = duration;
         d.passMarks = passMarks !== undefined ? passMarks : null;
+        d.resultStyle = styleSelect.value;
       } else {
         if (categoryInput.value.trim()) d.categoryName = categoryInput.value.trim();
         if (clearFolder.checked) d.topic = "";
         else if (folderInput.value.trim()) d.topic = folderInput.value.trim();
         if (duration !== undefined) d.duration = duration;
         if (passMarks !== undefined) d.passMarks = passMarks;
+        if (styleSelect.value !== "__keep") d.resultStyle = styleSelect.value;
       }
       saveDraft(d);
     });
@@ -464,7 +474,7 @@ async function bulkPublish() {
       return;
     }
 
-    const { publishDraftToSupabase } = await import("./publish.js?v=5");
+    const { publishDraftToSupabase } = await import("./publish.js?v=6");
     goBtn.dataset.busy = "1";
     goBtn.disabled = true;
     cancelBtn.disabled = true;
