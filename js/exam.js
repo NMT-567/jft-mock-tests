@@ -766,7 +766,7 @@ function openExamStartNotice() {
   lines.push(["lock", "Finished sections can't be reopened"]);
   lines.forEach(([icon, text]) => {
     const li = document.createElement("li");
-    li.innerHTML = `<span class="exam-start-rule-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon]}</svg></span>`;
+    li.innerHTML = `<span class="exam-start-rule-icon" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon]}</svg></span>`;
     const span = document.createElement("span");
     span.textContent = text;
     li.appendChild(span);
@@ -786,7 +786,7 @@ function openExamStartNotice() {
       ['<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/>', `${nS} section${nS === 1 ? "" : "s"}`],
     ];
     infoEl.innerHTML = facts
-      .map(([path, label]) => `<span class="exam-start-fact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">${path}</svg>${escapeHtmlLocal(label)}</span>`)
+      .map(([path, label]) => `<span class="exam-start-fact"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">${path}</svg>${escapeHtmlLocal(label)}</span>`)
       .join("");
   }
   els.examStartNoticeModal.showModal();
