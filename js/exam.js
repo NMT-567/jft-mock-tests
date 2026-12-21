@@ -138,6 +138,10 @@ let pendingRetryIsAutoSubmit = false; // set by showSubmitFailedModal(), read by
 let allowUnload = false; // set true only right before an intentional post-finish navigation — see the beforeunload handler at the bottom of this file
 const autoSaveScheduled = debounce(persistSession, 400);
 
+function escapeHtmlText(v) {
+  return String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 async function init() {
   initThemeToggle(els.examDarkModeToggle);
   const params = new URLSearchParams(window.location.search);
@@ -166,10 +170,24 @@ async function init() {
   const testId = params.get("testId");
 
   try {
-    test = await loadTest(testId);
+    try {
+      test = await loadTest(testId);
+    } catch (firstErr) {
+      // Right after Google sign-in the new session can take a moment to
+      // settle — try once more before showing an error.
+      console.warn("Test load failed, retrying once", firstErr);
+      await new Promise((r) => setTimeout(r, 1200));
+      test = await loadTest(testId);
+    }
   } catch (err) {
     console.error(err);
-    els.groupContent.innerHTML = `<p style="text-align:center;padding:40px;">Could not load the test. Please return to the dashboard and try again.</p>`;
+    const who = profile?.email ? ` (signed in as <b>${escapeHtmlText(profile.email)}</b>)` : "";
+    els.groupContent.innerHTML = `<div style="text-align:center;padding:40px 16px;">
+      <p style="font-size:1.1rem;font-weight:600;margin-bottom:8px;">This test can't be opened.</p>
+      <p style="margin-bottom:6px;">Your account${who} may not have access to this test yet, or the test is not published.</p>
+      <p style="margin-bottom:18px;">Please ask your teacher to give you access, then open the link again.</p>
+      <a href="index.html" style="display:inline-block;padding:10px 18px;border-radius:10px;background:#2563eb;color:#fff;text-decoration:none;">Go to Dashboard</a>
+    </div>`;
     hidePageLoader();
     return;
   }
