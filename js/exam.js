@@ -46,6 +46,8 @@ const els = {
   progressBarFill: document.getElementById("progressBarFill"),
   timerDisplay: document.getElementById("timerDisplay"),
   timerText: document.getElementById("timerText"),
+  bottomTimerDisplay: document.getElementById("bottomTimerDisplay"),
+  bottomTimerText: document.getElementById("bottomTimerText"),
   examDarkModeToggle: document.getElementById("examDarkModeToggle"),
 
   sectionBanner: document.getElementById("sectionBanner"),
@@ -1144,6 +1146,7 @@ function togglePalette() {
 function startTimer() {
   if (test.noTimeLimit) {
     els.timerText.textContent = "No limit";
+    if (els.bottomTimerText) els.bottomTimerText.textContent = "No limit";
     return;
   }
   timer = new ExamTimer(
@@ -1154,6 +1157,12 @@ function startTimer() {
       els.timerDisplay.classList.remove("timer-warning", "timer-danger");
       const cls = getTimerState(remaining);
       if (cls) els.timerDisplay.classList.add(cls);
+      // Same time in the bottom bar (always visible on every phone).
+      if (els.bottomTimerText) {
+        els.bottomTimerText.textContent = formatTime(remaining);
+        els.bottomTimerDisplay.classList.remove("timer-warning", "timer-danger");
+        if (cls) els.bottomTimerDisplay.classList.add(cls);
+      }
       persistSession();
     },
     () => submitTest(true)

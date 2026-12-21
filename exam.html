@@ -66,6 +66,12 @@
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
       <span>Previous</span>
     </button>
+    <!-- Timer copy in the always-visible bottom bar: on some phones in
+         fullscreen the status/camera strip covers the top bar's timer. -->
+    <div class="timer bottom-nav-timer" id="bottomTimerDisplay" role="timer" aria-label="Time remaining" style="align-self: center;">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+      <span id="bottomTimerText">00:00:00</span>
+    </div>
     <button type="button" class="bottom-nav-btn" id="nextBtn" aria-label="Next group">
       <span id="nextBtnLabel">Next</span>
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
@@ -275,6 +281,6 @@
     <p>&copy; 2026 NihongoMockTest. All rights reserved.</p>
   </footer>
 
-  <script type="module" src="js/exam.js?v=42"></script>
+  <script type="module" src="js/exam.js?v=43"></script>
 </body>
 </html>
