@@ -14,6 +14,7 @@ import { saveSession, loadSession, clearSession, saveResult, startOrResumeAttemp
 import { requireAuth } from "./auth.js?v=5";
 import { hidePageLoader, initThemeToggle, debounce } from "./utils.js?v=6";
 import { buildSharedBlock, buildQuestionBlock } from "./groupRenderer.js?v=10";
+import { showSubmitProgress } from "./submitProgress.js?v=1";
 
 import {
   lockdownInputSurface,
@@ -1257,6 +1258,9 @@ async function submitTest(isAutoSubmit = false) {
 
   els.confirmSubmitBtn.disabled = true;
   els.confirmSubmitBtn.textContent = "Submitting…";
+  // Animated "Saving → Checking → Preparing" screen while the server
+  // scores the attempt; also prefetches the result page's files.
+  const progress = showSubmitProgress({ resultScript: "js/result.js?v=21", resultCss: "css/result.css?v=11" });
 
   const serverResult = await submitAttemptServerSide(state.attemptId, {
     answers: state.answers,
@@ -1274,6 +1278,7 @@ async function submitTest(isAutoSubmit = false) {
     // so there is nothing honest to show. Keep the session (answers are
     // NOT lost) and offer a retry instead.
     submissionInProgress = false;
+    progress.fail();
     showSubmitFailedModal(isAutoSubmit);
     return;
   }
@@ -1283,9 +1288,10 @@ async function submitTest(isAutoSubmit = false) {
   allowUnload = true;
   const resultParams = new URLSearchParams(window.location.search);
   resultParams.set("attemptId", state.attemptId);
-  showFinishTransition("Exam Submitted", () => {
-    window.location.href = `result.html?${resultParams.toString()}`;
-  });
+  // The progress screen's own "Submitted!" check replaces the old
+  // 0.7 s "Exam Submitted" overlay — one less delay before the result.
+  await progress.done();
+  window.location.href = `result.html?${resultParams.toString()}`;
 }
 
 /** The one place client-side scoring still happens — admin's own unsaved local draft only (see submitTest()'s isDraftPreview branch above). Logic unchanged from before the correctOption security fix; this content never leaves the admin's own browser. */

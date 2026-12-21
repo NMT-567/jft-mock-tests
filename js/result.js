@@ -135,7 +135,7 @@ async function render(result) {
   els.resultTitleEn.textContent = rs.titleEn || FALLBACK_RESULT_SETTINGS.titleEn;
   els.resultTestMeta.textContent = `${result.studentName} · ${result.testTitle}`;
 
-  await renderHeader(result);
+  renderHeader(result); // attempt number fills in later — never blocks the page
   // Skills tests (SSW…) show their Japanese section names and pass/fail
   // line too; JFT results keep the English-only layout unchanged.
   document.body.classList.toggle("result-skills", rs.resultStyle === "skills");
@@ -150,18 +150,21 @@ async function render(result) {
  * user read their own rows), never fabricated — if it can't be
  * determined (admin preview, no testId, or the query fails) it's
  * simply omitted from the line rather than guessed. */
-async function renderHeader(result) {
+function renderHeader(result) {
   els.resultHeaderTitle.textContent = result.testTitle ? `${result.testTitle} Result` : "Result";
   els.resultTestTitleSubtle.textContent = result.testTitle || "";
 
   const parts = ["Mock Test Completed"];
   const dateStr = formatResultDate(result.submittedAt);
   if (dateStr) parts.push(dateStr);
-
-  const attemptNumber = await computeAttemptNumber(result);
-  if (attemptNumber) parts.push(`Attempt ${attemptNumber}`);
-
   els.resultHeaderMeta.textContent = parts.join(" · ");
+
+  // Two small database lookups — previously awaited BEFORE anything was
+  // shown. Now the result appears immediately and "Attempt N" is added
+  // when the count arrives (or quietly left out if it can't be found).
+  computeAttemptNumber(result).then((attemptNumber) => {
+    if (attemptNumber) els.resultHeaderMeta.textContent = [...parts, `Attempt ${attemptNumber}`].join(" · ");
+  });
 }
 
 function formatResultDate(iso) {
@@ -173,6 +176,27 @@ function formatResultDate(iso) {
   const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   if (isToday) return `Today, ${time}`;
   return `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${time}`;
+}
+
+/** Animates a number from `from` to `to` (~0.9 s, ease-out); instant
+ * when the person prefers reduced motion. Display only — the value
+ * itself always comes from the server result. */
+function countUp(el, from, to) {
+  if (!el) return;
+  const end = Number.isFinite(to) ? to : 0;
+  const start = Number.isFinite(from) ? Math.min(from, end) : 0;
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (reduce || end === start) { el.textContent = String(end); return; }
+  const duration = 900;
+  const t0 = performance.now();
+  const step = (now) => {
+    const t = Math.min(1, (now - t0) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = String(Math.round(start + (end - start) * eased));
+    if (t < 1) requestAnimationFrame(step);
+  };
+  el.textContent = String(start);
+  requestAnimationFrame(step);
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -273,7 +297,8 @@ function renderScorePanel(result, rs, finalScore) {
   // tests have no scoreUnit and keep "points" exactly as before.
   const isPercent = rs.scoreUnit === "%";
   els.scoreRangeValue.textContent = isPercent ? `${min} – ${max}%` : `${min} – ${max} points`;
-  els.jftScoreBig.innerHTML = `${finalScore} <span class="jft-score-unit">${isPercent ? "%" : "points"}</span>`;
+  els.jftScoreBig.innerHTML = `<span class="jft-score-num">${min}</span> <span class="jft-score-unit">${isPercent ? "%" : "points"}</span>`;
+  countUp(els.jftScoreBig.querySelector(".jft-score-num"), min, finalScore);
   els.scoreRangeMinLabel.textContent = String(min);
   els.scoreRangeMaxLabel.textContent = String(max);
   els.scorePassingLabel.textContent = hasPassingScore ? `Passing Score: ${passingScore}${isPercent ? "%" : ""}` : "";
@@ -294,7 +319,7 @@ function renderScorePanel(result, rs, finalScore) {
     els.scorePassingMarker.style.left = `${passingPct}%`;
     els.scoreStudentMarker.style.left = `${scorePct}%`;
   });
-  els.scoreStudentMarkerValue.textContent = String(finalScore);
+  countUp(els.scoreStudentMarkerValue, min, finalScore);
 
   const passed = !!result.passed;
   els.jftPassFailBadge.innerHTML = passed

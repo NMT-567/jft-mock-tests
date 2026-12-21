@@ -267,3 +267,24 @@ html[data-theme="dark"] .result-motivation-card.tier-low h2, html[data-theme="da
    Japanese section names (学科試験 / 実技試験) and the Japanese pass/fail line. */
 .result-skills .section-result-name-ja { display: block; font-size: 0.78rem; color: var(--color-text-muted); font-weight: 600; }
 .result-skills #resultMessageJa { display: block; }
+
+/* ---------- Result reveal animations ----------
+   Cards slide in one after another, the pass/fail badge pops, and the
+   score counts up (js/result.js countUp). Off for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .result-zoom-content > * { animation: result-rise 0.5s cubic-bezier(.2,.8,.2,1) both; }
+  .result-zoom-content > *:nth-child(1) { animation-delay: 0s; }
+  .result-zoom-content > *:nth-child(2) { animation-delay: 0.06s; }
+  .result-zoom-content > *:nth-child(3) { animation-delay: 0.12s; }
+  .result-zoom-content > *:nth-child(4) { animation-delay: 0.18s; }
+  .result-zoom-content > *:nth-child(5) { animation-delay: 0.24s; }
+  .result-zoom-content > *:nth-child(6) { animation-delay: 0.30s; }
+  .result-zoom-content > *:nth-child(7) { animation-delay: 0.36s; }
+  .result-zoom-content > *:nth-child(n+8) { animation-delay: 0.42s; }
+  .jft-pass-fail-badge.pass, .jft-pass-fail-badge.fail { animation: result-pop 0.5s 0.35s cubic-bezier(.2,1.5,.4,1) both; }
+  .result-motivation-icon { animation: result-wiggle 1.2s 0.5s ease-in-out both; }
+}
+.jft-score-num { font-variant-numeric: tabular-nums; }
+@keyframes result-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes result-pop { 0% { opacity: 0; transform: scale(0.6); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes result-wiggle { 0%, 100% { transform: rotate(0) scale(1); } 30% { transform: rotate(-12deg) scale(1.15); } 60% { transform: rotate(10deg) scale(1.1); } }
