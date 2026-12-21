@@ -356,9 +356,13 @@ function buildShareLink(test) {
   // Links then show the TEST NAME in WhatsApp/Messenger previews and send
   // real visitors on to the same exam.html page below. Left empty, this
   // falls back to the direct exam.html link exactly as before.
-  const SHARE_WORKER_URL = "https://nmt-share.sumanray445566.workers.dev";
+  // Custom domain attached to the nmt-share Worker in Cloudflare
+  // (Workers & Pages → nmt-share → Domains & Routes). Old
+  // *.workers.dev links keep working — same Worker. No "&v=2" needed on
+  // this new domain: link previewers have never cached these URLs.
+  const SHARE_WORKER_URL = "https://premium.nihongomocktest.com";
   if (SHARE_WORKER_URL) {
-    return `${SHARE_WORKER_URL.replace(/\/$/, "")}/?t=${encodeURIComponent(test.id)}&v=2`;
+    return `${SHARE_WORKER_URL.replace(/\/$/, "")}/?t=${encodeURIComponent(test.id)}`;
   }
   return new URL(`../exam.html?testId=${encodeURIComponent(test.id)}`, window.location.href).href;
 }
