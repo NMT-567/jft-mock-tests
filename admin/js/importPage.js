@@ -11,6 +11,7 @@ import { el, showToast, formatUpdatedAt, generateId } from "./components.js?v=3"
 import { buildImportPlan, commitImportPlan, runIntegrityCheck } from "./importAnalyze.js?v=5";
 import { importDocumentToDraft, importLegacyV1Test } from "./import.js?v=6";
 import { guessSectionName, sortPartsTheoryFirst, guessMergedTitle, totalDuration, mergeSourceTests, mergeDrafts, groupPartsForBulk } from "./importMerge.js?v=2";
+import { isQuizArray, quizArrayToSourceTest } from "./importQuizArray.js?v=1";
 
 const els = {
   darkModeToggle: document.getElementById("darkModeToggle"),
@@ -79,6 +80,8 @@ let mergeParts = [];
 /** Bulk step state: all parts as read, and the tests they were paired into. */
 let bulkAllParts = [];
 let bulkGroups = [];
+/** Notes from converting quiz-array files, shown in the next Preview. */
+let pendingConvertWarnings = [];
 
 function init() {
   initThemeToggle(els.darkModeToggle);
@@ -133,7 +136,14 @@ async function handleFiles(fileList) {
   for (const file of files) {
     const { json, error } = await readJsonFile(file);
     if (error) { errors.push(error); continue; }
-    if (Array.isArray(json.sections)) {
+    if (isQuizArray(json)) {
+      // Plain question list ([{ sid, question, choices: [{ text, is_correct }] }]) —
+      // converted to the tests[] source shape, titled from the file name.
+      const { test, warnings } = quizArrayToSourceTest(json, file.name);
+      parts.push({ fileName: file.name, kind: "source", test, title: test.title, duration: test.duration, warnings });
+    } else if (Array.isArray(json)) {
+      errors.push(`${file.name}: is a list, but not of questions with "question" and "choices".`);
+    } else if (Array.isArray(json.sections)) {
       parts.push({ fileName: file.name, kind: "v2", json, title: json.title || "", duration: json.duration });
     } else if (Array.isArray(json.tests) && json.tests.length > 0) {
       json.tests.forEach((test) => {
@@ -156,6 +166,7 @@ async function handleFiles(fileList) {
 
   if (parts.length === 1) {
     currentFileName = files[0].name;
+    pendingConvertWarnings = parts[0].warnings || [];
     handleJson(files.length === 1 && parts[0].kind !== "v2" ? { tests: [parts[0].test] } : parts[0].json || { tests: [parts[0].test] });
     return;
   }
@@ -202,6 +213,8 @@ function handleJson(json) {
       showValidationErrors(plan.errors);
       return;
     }
+    plan.warnings.push(...pendingConvertWarnings);
+    pendingConvertWarnings = [];
     currentPlan = plan;
     renderPreview(plan);
     showStep("preview");
@@ -296,6 +309,7 @@ function continueMerge() {
   if (included.length === 1) {
     const p = included[0];
     currentFileName = p.fileName;
+    pendingConvertWarnings = p.warnings || [];
     const overrides = { ...(title ? { title } : {}), ...(categoryName ? { categoryName } : {}) };
     handleJson(p.kind === "v2" ? { ...p.json, ...overrides } : { tests: [{ ...p.test, ...overrides }] });
     return;
@@ -318,6 +332,7 @@ function continueMerge() {
     const merged = mergeSourceTests(included.map((p) => ({ test: p.test, sectionName: p.sectionName })), { title, categoryName });
     const plan = buildImportPlan(merged);
     if (!plan.valid) { showMergeErrors(plan.errors); return; }
+    included.forEach((p) => (p.warnings || []).forEach((w) => plan.warnings.push(`${p.sectionName} ${w}`)));
     currentPlan = plan;
     renderPreview(plan);
     showStep("preview");
@@ -403,6 +418,7 @@ function renderBulkList() {
       titleInput,
       el("span", { class: "bulk-row-parts", text: partsText }),
       problem ? el("span", { class: "bulk-row-warn", text: `⚠ ${problem}` }) : null,
+      ...group.parts.flatMap((p) => (p.warnings || []).map((w) => el("span", { class: "bulk-row-warn", text: `⚠ ${p.sectionName} ${w}` }))),
     ]));
     els.bulkList.appendChild(row);
   });
