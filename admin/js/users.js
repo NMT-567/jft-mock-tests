@@ -36,6 +36,7 @@ const els = {
   addStudentDaysInput: document.getElementById("addStudentDaysInput"),
   addStudentQuickDays: document.getElementById("addStudentQuickDays"),
   addStudentBtn: document.getElementById("addStudentBtn"),
+  addStudentSelectedDuration: document.getElementById("addStudentSelectedDuration"),
   addStudentMessage: document.getElementById("addStudentMessage"),
   accessSummaryGrid: document.getElementById("accessSummaryGrid"),
   accessFilterChips: document.getElementById("accessFilterChips"),
@@ -72,6 +73,7 @@ const els = {
   setExpirationTarget: document.getElementById("setExpirationTarget"),
   setExpirationDaysInput: document.getElementById("setExpirationDaysInput"),
   setExpirationQuickDays: document.getElementById("setExpirationQuickDays"),
+  setExpirationSelectedDuration: document.getElementById("setExpirationSelectedDuration"),
   removeExpirationBtn: document.getElementById("removeExpirationBtn"),
   cancelSetExpirationBtn: document.getElementById("cancelSetExpirationBtn"),
   confirmSetExpirationBtn: document.getElementById("confirmSetExpirationBtn"),
@@ -145,13 +147,16 @@ function bindEvents() {
       els.addStudentQuickDays.querySelectorAll(".duration-choice-btn").forEach((b) => b.classList.remove("selected"));
       btn.classList.add("selected");
       if (btn.dataset.days !== "unlimited") els.addStudentDaysInput.value = btn.dataset.days;
+      updateAddStudentSelectedDuration();
     });
   });
   // Typing a custom number deselects whichever quick button was active,
   // including Unlimited — typing IS the admin overriding the preset.
   els.addStudentDaysInput.addEventListener("input", () => {
     els.addStudentQuickDays.querySelectorAll(".duration-choice-btn").forEach((b) => b.classList.remove("selected"));
+    updateAddStudentSelectedDuration();
   });
+  updateAddStudentSelectedDuration(); // reflects the "30" default that's already selected in the HTML on first load
 
   els.userSearchInput.addEventListener("input", render);
   els.userSortSelect.addEventListener("change", () => {
@@ -214,10 +219,12 @@ function bindEvents() {
       els.setExpirationQuickDays.querySelectorAll(".duration-choice-btn").forEach((b) => b.classList.remove("selected"));
       btn.classList.add("selected");
       els.setExpirationDaysInput.value = btn.dataset.days;
+      updateSetExpirationSelectedDuration();
     });
   });
   els.setExpirationDaysInput.addEventListener("input", () => {
     els.setExpirationQuickDays.querySelectorAll(".duration-choice-btn").forEach((b) => b.classList.remove("selected"));
+    updateSetExpirationSelectedDuration();
   });
   els.removeExpirationBtn.addEventListener("click", confirmRemoveExpiration);
   els.cancelSetExpirationBtn.addEventListener("click", () => els.setExpirationDialog.close());
@@ -227,6 +234,22 @@ function bindEvents() {
 /* =========================================================
    ADD STUDENT
    ========================================================= */
+/**
+ * Live "Selected: X" confirmation text (spec §15) — reads the exact
+ * same two sources handleAddStudent() itself reads (which quick button
+ * currently has .selected, and the number input's own value), so what
+ * the admin sees here can never drift from what actually gets sent.
+ */
+function updateAddStudentSelectedDuration() {
+  const isUnlimited = els.addStudentQuickDays.querySelector('.duration-choice-btn[data-days="unlimited"]')?.classList.contains("selected");
+  if (isUnlimited) {
+    els.addStudentSelectedDuration.textContent = "Selected: Unlimited (no expiration)";
+    return;
+  }
+  const days = Number(els.addStudentDaysInput.value);
+  els.addStudentSelectedDuration.textContent = Number.isInteger(days) && days > 0 ? `Selected: ${days} day${days === 1 ? "" : "s"}` : "";
+}
+
 async function handleAddStudent() {
   const raw = els.addStudentEmailInput.value.trim();
   const email = raw.toLowerCase();
@@ -253,6 +276,7 @@ async function handleAddStudent() {
   }
 
   els.addStudentBtn.disabled = true;
+  console.log("[Add Student] selected duration button:", els.addStudentQuickDays.querySelector(".duration-choice-btn.selected")?.dataset.days ?? "(none)", "| input field value:", els.addStudentDaysInput.value, "| RPC payload:", { p_email: email, p_days: pDays, p_custom_expires_at: null });
   try {
     const { error } = await supabase.rpc("admin_add_student", { p_email: email, p_days: pDays, p_custom_expires_at: null });
     if (error) throw error;
@@ -620,9 +644,9 @@ function updateExtendPreview() {
     const user = allUsers.find((u) => u.id === extendTargetIds[0]);
     const base = user?.access_expires_at && new Date(user.access_expires_at) > new Date() ? new Date(user.access_expires_at) : new Date();
     const preview = new Date(base.getTime() + days * 86400000);
-    els.extendAccessPreview.textContent = `New expiration: ${formatDate(preview)}`;
+    els.extendAccessPreview.textContent = `Adding ${days} day${days === 1 ? "" : "s"} — new expiration: ${formatDate(preview)}`;
   } else {
-    els.extendAccessPreview.textContent = `${extendTargetIds.length} students will be updated.`;
+    els.extendAccessPreview.textContent = `Adding ${days} day${days === 1 ? "" : "s"} for ${extendTargetIds.length} students.`;
   }
 }
 
@@ -642,6 +666,7 @@ async function confirmExtend() {
   }
 
   els.confirmExtendBtn.disabled = true;
+  console.log("[Extend Access] selected duration button:", els.extendDurationChoices.querySelector(".duration-choice-btn.selected")?.dataset.days ?? "(none)", "| input field value:", els.extendDaysInput.value, "| resolved days:", days, "| target ids:", extendTargetIds);
   if (extendTargetIds.length > 1) {
     // Single round trip for the whole batch (spec §21/§22) — see
     // admin_extend_access_bulk() in 0009_days_based_access.sql.
@@ -662,6 +687,7 @@ function openSetExpirationDialog(userIds) {
   setExpirationTargetIds = userIds;
   els.setExpirationQuickDays.querySelectorAll(".duration-choice-btn").forEach((b) => b.classList.remove("selected"));
   els.setExpirationDaysInput.value = "";
+  els.setExpirationSelectedDuration.textContent = "";
   if (userIds.length === 1) {
     const user = allUsers.find((u) => u.id === userIds[0]);
     els.setExpirationTitle.textContent = "Set Access Duration";
@@ -671,6 +697,12 @@ function openSetExpirationDialog(userIds) {
     els.setExpirationTarget.textContent = "";
   }
   els.setExpirationDialog.showModal();
+}
+
+/** Live "Selected: X" confirmation text for the Set Expiration dialog — same pattern as updateAddStudentSelectedDuration(), reads the exact same source confirmSetExpiration() itself reads. */
+function updateSetExpirationSelectedDuration() {
+  const days = Number(els.setExpirationDaysInput.value);
+  els.setExpirationSelectedDuration.textContent = Number.isInteger(days) && days > 0 ? `Selected: ${days} day${days === 1 ? "" : "s"} from now` : "";
 }
 
 async function confirmSetExpiration() {
@@ -685,6 +717,7 @@ async function confirmSetExpiration() {
     if (!confirmed) return;
   }
   els.confirmSetExpirationBtn.disabled = true;
+  console.log("[Set Access Duration] selected duration button:", els.setExpirationQuickDays.querySelector(".duration-choice-btn.selected")?.dataset.days ?? "(none)", "| input field value:", els.setExpirationDaysInput.value, "| resolved days:", days, "| target ids:", setExpirationTargetIds);
   await runBulkAction(setExpirationTargetIds, (id) => supabase.rpc("admin_set_expiration", { p_user_id: id, p_expires_at: null, p_days: days }), "updated");
   els.setExpirationDialog.close();
   els.confirmSetExpirationBtn.disabled = false;

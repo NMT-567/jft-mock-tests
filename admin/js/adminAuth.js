@@ -11,7 +11,7 @@
  * flow at ../login.html, just needs their account to also be in
  * public.admins (see SETUP_SUPABASE_AUTH.md §6).
  */
-import { getSession, getProfile, isAdmin, signInWithGoogle, signOut } from "../../js/auth.js?v=4";
+import { getSession, getProfile, isAdmin, signInWithGoogle, signOut } from "../../js/auth.js?v=5";
 
 /**
  * Call at the top of any admin page that needs Supabase writes. Returns

@@ -9,7 +9,7 @@
  * actually checks allowlist status and routes to access-denied.html if
  * needed — this page only starts the OAuth handshake.
  */
-import { getSession, signInWithGoogle } from "./auth.js?v=4";
+import { getSession, signInWithGoogle } from "./auth.js?v=5";
 import { hidePageLoader, initThemeToggle, getQueryParam } from "./utils.js?v=6";
 
 const els = {

@@ -96,28 +96,37 @@ Deno.serve(async (req) => {
     if (attempt.user_id !== callerId) return json({ error: "This attempt does not belong to you" }, 403);
     if (attempt.status !== "in_progress") return json({ error: "This attempt was already submitted" }, 409);
 
-    // Re-check access RIGHT NOW, server-side, even though this attempt
-    // was legitimately created earlier while access was valid — this is
-    // exactly the "already-open tab" case the access-expiration spec
-    // calls out: a browser tab that loaded the exam before expiration/
-    // disable has no reason to make another authorization-checked
-    // request before hitting Submit, so without this the only other
-    // access check (get_exam_content, at load time) could be stale by
-    // the time this fires. Skipped for admin-preview rows, same as
-    // every other access check in this project — an admin previewing
-    // their own draft was never subject to has_test_access() anyway.
+    // This access re-check exists because a browser tab that loaded the
+    // exam before expiration/disable has no reason to make another
+    // authorization-checked request before hitting Submit — without it,
+    // the only other access check (get_exam_content, at load time) could
+    // be stale by the time this fires. Skipped for admin-preview rows,
+    // same as every other access check in this project.
+    //
+    // It and the test-content fetch both depend only on attempt.test_id
+    // (already known at this point) and neither depends on the other's
+    // result — running them in parallel cuts one full sequential
+    // Supabase round-trip off the critical submission path, which
+    // matters most on a slow mobile connection. Both checks still fully
+    // execute and are still awaited before continuing — nothing here is
+    // skipped, weakened, or made fire-and-forget; this is purely "run
+    // two independent reads concurrently" instead of one-then-the-other.
+    let test, testErr;
     if (!attempt.is_admin_preview) {
-      const { data: stillAuthorized } = await admin.rpc("has_test_access", { uid: callerId, tid: attempt.test_id });
-      if (!stillAuthorized) {
+      const [accessResult, testResult] = await Promise.all([
+        admin.rpc("has_test_access", { uid: callerId, tid: attempt.test_id }),
+        admin.from("tests").select("id, title, category_name, content").eq("id", attempt.test_id).single(),
+      ]);
+      if (!accessResult.data) {
         return json({ error: "Your access has expired or been disabled — this attempt could not be submitted. Please contact your administrator." }, 403);
       }
+      test = testResult.data;
+      testErr = testResult.error;
+    } else {
+      const testResult = await admin.from("tests").select("id, title, category_name, content").eq("id", attempt.test_id).single();
+      test = testResult.data;
+      testErr = testResult.error;
     }
-
-    const { data: test, error: testErr } = await admin
-      .from("tests")
-      .select("id, title, category_name, content")
-      .eq("id", attempt.test_id)
-      .single();
     if (testErr || !test) return json({ error: "Test not found" }, 404);
 
     const result = computeResult(test.content, answers, {
