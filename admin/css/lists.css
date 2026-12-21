@@ -118,3 +118,12 @@ html[data-theme="dark"] .cat-5 { color: #6fd3da; }
 .tests-folder-row.none td { color: var(--color-text-muted); }
 .tests-check-col { width: 34px; padding: 10px 4px 10px 8px !important; }
 .admin-table tr.is-selected td { background: var(--color-primary-light); }
+
+/* ---------- Bulk publish dialog ---------- */
+.publish-list { list-style: none; padding: 0; margin: 10px 0 0; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.publish-list li { font-size: 0.85rem; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--color-surface-alt); }
+.publish-list li.ok::before { content: "✓ "; color: var(--color-success); font-weight: 700; }
+.publish-list li.bad { border-left: 3px solid var(--color-danger); }
+.publish-list li.bad::before { content: "✗ "; color: var(--color-danger); font-weight: 700; }
+.publish-list li .publish-why { display: block; color: var(--color-text-muted); font-size: 0.78rem; margin-top: 2px; }
+.publish-progress { font-weight: 700; margin: 12px 0 0; }

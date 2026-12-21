@@ -29,6 +29,7 @@ const els = {
   bulkActionCount: document.getElementById("bulkActionCount"),
   bulkSelectAllBtn: document.getElementById("bulkSelectAllBtn"),
   bulkEditInfoBtn: document.getElementById("bulkEditInfoBtn"),
+  bulkPublishBtn: document.getElementById("bulkPublishBtn"),
   bulkDeleteBtn: document.getElementById("bulkDeleteBtn"),
   bulkCancelSelectBtn: document.getElementById("bulkCancelSelectBtn"),
 
@@ -273,6 +274,7 @@ function renderSelectBar() {
   const n = selectedIds.size;
   els.bulkActionCount.textContent = `${n} selected`;
   els.bulkEditInfoBtn.disabled = n === 0;
+  els.bulkPublishBtn.disabled = n === 0;
   els.bulkDeleteBtn.disabled = n === 0;
 }
 
@@ -395,6 +397,103 @@ function openInfoDialog(ids) {
 }
 
 /* =========================================================
+   BULK PUBLISH (same steps as the editor's "Publish" button)
+   ========================================================= */
+/**
+ * Checks every selected draft with the editor's own validateDraft(),
+ * shows which can be published and why the others can't, then publishes
+ * the valid ones one by one through publish.js (the same
+ * publishDraftToSupabase the editor uses — republishing a draft updates
+ * its existing Supabase row, never duplicates). Supabase/auth code is
+ * loaded only when this runs, so the dashboard itself stays local-only.
+ */
+async function bulkPublish() {
+  const drafts = [...selectedIds].map((id) => loadDraft(id)).filter(Boolean);
+  if (drafts.length === 0) return;
+
+  const { validateDraft } = await import("./validator.js?v=8");
+  const checked = drafts.map((d) => ({ draft: d, errors: validateDraft(d).map((e) => e.message) }));
+  const ok = checked.filter((c) => c.errors.length === 0);
+  const bad = checked.filter((c) => c.errors.length > 0);
+
+  const listItems = [
+    ...ok.map((c) => el("li", { class: "ok", text: c.draft.title || "Untitled Test" })),
+    ...bad.map((c) => el("li", { class: "bad" }, [
+      el("span", { text: c.draft.title || "Untitled Test" }),
+      el("span", { class: "publish-why", text: [...new Set(c.errors)].slice(0, 3).join(" · ") + (new Set(c.errors).size > 3 ? " …" : "") }),
+    ])),
+  ];
+  const progress = el("p", { class: "publish-progress", hidden: "" });
+  const dialog = el("dialog", { class: "modal modal-info" });
+  const close = () => { dialog.close(); dialog.remove(); };
+  const cancelBtn = el("button", { type: "button", class: "btn btn-secondary", text: ok.length ? "Cancel" : "Close", onclick: close });
+  const goBtn = el("button", { type: "button", class: "btn btn-primary", text: `Publish ${ok.length}`, disabled: ok.length === 0 ? "" : null });
+
+  dialog.appendChild(el("div", { class: "modal-body" }, [
+    el("h2", { text: `Publish ${drafts.length} test${drafts.length === 1 ? "" : "s"}` }),
+    el("p", { class: "info-hint", text: ok.length
+      ? `${ok.length} ready.${bad.length ? ` ${bad.length} can't be published yet — fix them with Edit info or in the editor.` : ""} Tests already published are updated, and students see the new version right away.`
+      : "None of these can be published yet — fix the problems below with Edit info or in the editor." }),
+    el("ul", { class: "publish-list" }, listItems),
+    progress,
+    el("div", { class: "modal-actions" }, [cancelBtn, goBtn]),
+  ]));
+  dialog.addEventListener("cancel", (e) => { e.preventDefault(); if (!goBtn.dataset.busy) close(); });
+  document.body.appendChild(dialog);
+  dialog.showModal();
+
+  goBtn.addEventListener("click", async () => {
+    // Same sign-in / admin checks as the editor.
+    let auth;
+    try {
+      auth = await import("../../js/auth.js?v=5");
+    } catch (err) {
+      showToast(`Couldn't load sign-in: ${err.message || err}`, "error");
+      return;
+    }
+    const session = await auth.getSession();
+    if (!session) {
+      close();
+      const wantsSignIn = await confirmDialog("Publishing requires signing in with your admin Google account. Sign in now?", { confirmLabel: "Sign in with Google" });
+      if (wantsSignIn) await auth.signInWithGoogle(window.location.pathname + window.location.search);
+      return;
+    }
+    const [profile, admin] = await Promise.all([auth.getProfile(), auth.isAdmin()]);
+    if (!admin) {
+      showToast(`Signed in as ${profile?.email || "unknown"}, but that account isn't an admin.`, "error");
+      return;
+    }
+
+    const { publishDraftToSupabase } = await import("./publish.js?v=5");
+    goBtn.dataset.busy = "1";
+    goBtn.disabled = true;
+    cancelBtn.disabled = true;
+    progress.hidden = false;
+    const failed = [];
+    for (let i = 0; i < ok.length; i++) {
+      const d = ok[i].draft;
+      progress.textContent = `Publishing ${i + 1} of ${ok.length}: ${d.title || "Untitled Test"}…`;
+      try {
+        await publishDraftToSupabase(d, "published", profile.id);
+      } catch (err) {
+        console.error("Publish failed", d.id, err);
+        failed.push(`${d.title || "Untitled Test"}: ${err.message || err}`);
+      }
+    }
+    const done = ok.length - failed.length;
+    progress.textContent = failed.length
+      ? `Published ${done} of ${ok.length}. Failed: ${failed.join(" · ")}`
+      : `✓ Published ${done} test${done === 1 ? "" : "s"}. They're on the Mock Tests page now.`;
+    delete goBtn.dataset.busy;
+    cancelBtn.disabled = false;
+    cancelBtn.textContent = "Close";
+    goBtn.hidden = true;
+    showToast(failed.length ? `Published ${done}, ${failed.length} failed` : `Published ${done} test${done === 1 ? "" : "s"}`, failed.length ? "error" : "success");
+    if (!failed.length) { selectedIds.clear(); renderRecentTests(); }
+  });
+}
+
+/* =========================================================
    OTHER
    ========================================================= */
 function openDraft(id) {
@@ -436,6 +535,7 @@ function bindEvents() {
   });
   els.bulkEditInfoBtn.addEventListener("click", () => openInfoDialog([...selectedIds]));
   els.bulkDeleteBtn.addEventListener("click", deleteSelected);
+  els.bulkPublishBtn.addEventListener("click", bulkPublish);
 
   els.openExistingBtn.addEventListener("click", () => {
     const lastId = getLastOpenedDraftId();
