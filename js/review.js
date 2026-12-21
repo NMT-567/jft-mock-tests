@@ -8,7 +8,7 @@ import { supabase } from "./supabaseClient.js?v=1";
 import { requireAuth } from "./auth.js?v=5";
 import { hidePageLoader, initThemeToggle, getQueryParam, initPinchZoom } from "./utils.js?v=6";
 import { loadTest } from "./loader.js?v=9";
-import { buildSharedBlock, buildQuestionBlock } from "./groupRenderer.js?v=8";
+import { buildSharedBlock, buildQuestionBlock } from "./groupRenderer.js?v=9";
 import { initContentProtection, initFullscreenGuard } from "./security.js?v=5";
 
 const els = {
@@ -391,7 +391,9 @@ function decorateReviewCard(card, answer) {
 
   card.querySelectorAll(".option-item").forEach((item) => {
     const input = item.querySelector("input");
-    const labelText = item.querySelector("label")?.textContent ?? "";
+    // The radio's value is the original option string; the label's text
+    // can differ once furigana (<ruby>) is applied, so never match on it.
+    const labelText = input?.value ?? item.querySelector("label")?.textContent ?? "";
     const isCorrectOption = labelText === answer.correctOption;
     const isGivenOption = given !== null && labelText === given;
 

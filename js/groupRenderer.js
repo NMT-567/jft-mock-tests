@@ -7,6 +7,8 @@
  * never visually drift from what students actually see.
  */
 import { renderRichText, escapeHtml } from "./utils.js?v=6";
+import { applyFurigana } from "./furigana.js?v=1";
+import { buildExplanationCard } from "./explanationCard.js?v=1";
 
 /** Build the shared passage/conversation/media block for a group, or null for "single". */
 export function buildSharedBlock(group) {
@@ -70,6 +72,8 @@ export function buildSharedBlock(group) {
     wrap.appendChild(convo);
   }
 
+  // 漢字(かな) -> furigana above the kanji (title, passage, conversation).
+  applyFurigana(wrap);
   return wrap;
 }
 
@@ -83,6 +87,7 @@ export function buildConversationLine(name, text, isB) {
   body.innerHTML = renderRichText(text);
   line.appendChild(label);
   line.appendChild(body);
+  applyFurigana(body);
   return line;
 }
 
@@ -201,11 +206,15 @@ export function buildQuestionBlock(q, orderNumber, group, options = {}) {
   });
   card.appendChild(optionsList);
 
+  // 漢字(かな) -> furigana above the kanji, in the question and every
+  // option. Option matching never reads the label text (the radio's
+  // value keeps the original string), so this can't break answers.
+  applyFurigana(text);
+  applyFurigana(optionsList);
+
   if (readOnly && q.explanation) {
-    const expl = document.createElement("div");
-    expl.className = "review-explanation";
-    expl.innerHTML = `<strong>Explanation: </strong>${escapeHtml(q.explanation)}`;
-    card.appendChild(expl);
+    // Structured card: English / नेपाली parts, term list, furigana.
+    card.appendChild(buildExplanationCard(q.explanation, { correctOption: q.correctOption }));
   }
 
   return card;
