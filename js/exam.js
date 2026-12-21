@@ -13,7 +13,7 @@ import { bindArrowKeyNavigation, resolveJumpQuestionId, bindSwipeToClose } from 
 import { saveSession, loadSession, clearSession, saveResult, startOrResumeAttempt, startFreshAttempt, submitAttemptServerSide } from "./storage.js?v=10";
 import { requireAuth } from "./auth.js?v=6";
 import { hidePageLoader, initThemeToggle, debounce } from "./utils.js?v=6";
-import { buildSharedBlock, buildQuestionBlock } from "./groupRenderer.js?v=10";
+import { buildSharedBlock, buildQuestionBlock } from "./groupRenderer.js?v=11";
 import { showSubmitProgress } from "./submitProgress.js?v=1";
 import { renderPastResults } from "./pastResults.js?v=1";
 
@@ -749,18 +749,46 @@ async function runFullscreenGate(onConfirmed, isPreStart = false) {
 function openExamStartNotice() {
   const sec = test.securitySettings;
   els.examStartNoticeList.innerHTML = "";
+  const ICONS = {
+    copy: '<path d="M8 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/><path d="M3 3l18 18"/>',
+    select: '<path d="M4 7V5h2M18 5h2v2M20 17v2h-2M6 19H4v-2"/><path d="M9 12h6"/><path d="M3 3l18 18"/>',
+    click: '<path d="M7 3h10a3 3 0 0 1 3 3v9a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6V6a3 3 0 0 1 3-3z"/><path d="M12 3v7M4 10h16"/>',
+    print: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+    screen: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  };
   const lines = [];
-  if (sec.disableCopy || sec.disableCut || sec.disablePaste) lines.push("Copying, cutting, and pasting are disabled.");
-  if (sec.disableTextSelection) lines.push("Text selection is disabled.");
-  if (sec.disableContextMenu) lines.push("Right-click is disabled.");
-  if (sec.disablePrint) lines.push("Printing is disabled.");
-  lines.push("Please remain on the exam screen.");
-  lines.push("Previous sections cannot be reopened.");
-  lines.forEach((line) => {
+  if (sec.disableCopy || sec.disableCut || sec.disablePaste) lines.push(["copy", "No copy, cut or paste"]);
+  if (sec.disableTextSelection) lines.push(["select", "No text selection"]);
+  if (sec.disableContextMenu) lines.push(["click", "No right-click"]);
+  if (sec.disablePrint) lines.push(["print", "No printing"]);
+  lines.push(["screen", "Stay on the exam screen"]);
+  lines.push(["lock", "Finished sections can't be reopened"]);
+  lines.forEach(([icon, text]) => {
     const li = document.createElement("li");
-    li.textContent = `• ${line}`;
+    li.innerHTML = `<span class="exam-start-rule-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon]}</svg></span>`;
+    const span = document.createElement("span");
+    span.textContent = text;
+    li.appendChild(span);
     els.examStartNoticeList.appendChild(li);
   });
+
+  // Test name + quick facts (questions · time · sections)
+  const nameEl = document.getElementById("examStartTestName");
+  if (nameEl) nameEl.textContent = test.title || "";
+  const infoEl = document.getElementById("examStartInfo");
+  if (infoEl) {
+    const nQ = test.totalQuestions || test.questionIndex?.length || 0;
+    const nS = test.sections?.length || 0;
+    const facts = [
+      ['<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>', `${nQ} question${nQ === 1 ? "" : "s"}`],
+      ['<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>', test.noTimeLimit ? "No time limit" : `${test.durationMinutes} min`],
+      ['<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/>', `${nS} section${nS === 1 ? "" : "s"}`],
+    ];
+    infoEl.innerHTML = facts
+      .map(([path, label]) => `<span class="exam-start-fact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">${path}</svg>${escapeHtmlLocal(label)}</span>`)
+      .join("");
+  }
   els.examStartNoticeModal.showModal();
 }
 
@@ -876,7 +904,7 @@ function renderSectionProgress() {
       item.setAttribute("aria-current", "true");
       currentEl = item;
     }
-    const glyph = isCompleted ? "✓" : isCurrent ? "●" : "○";
+    const glyph = isCompleted ? "✓" : String(i + 1);
     item.innerHTML = `<span class="exam-section-progress-glyph">${glyph}</span><span class="exam-section-progress-title">${escapeHtmlLocal(section.title)}</span>`;
     els.examSectionProgress.appendChild(item);
   });

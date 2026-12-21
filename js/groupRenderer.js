@@ -198,7 +198,15 @@ export function buildQuestionBlock(q, orderNumber, group, options = {}) {
     label.setAttribute("for", optionId);
     label.textContent = option;
 
+    // A / B / C letter circle (css/brand.css). Purely visual — the radio
+    // stays the real control (screen readers, keyboard, answer value).
+    const letter = document.createElement("span");
+    letter.className = "option-letter";
+    letter.setAttribute("aria-hidden", "true");
+    letter.textContent = String.fromCharCode(65 + i);
+
     wrapper.appendChild(input);
+    wrapper.appendChild(letter);
     wrapper.appendChild(label);
     if (!readOnly) {
       wrapper.addEventListener("click", (e) => {

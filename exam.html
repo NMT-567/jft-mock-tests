@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="css/style.css?v=9" />
 <link rel="stylesheet" href="css/exam.css?v=20" />
 <link rel="stylesheet" href="css/responsive.css?v=6" />
+<link rel="stylesheet" href="css/brand.css?v=1" />
 </head>
 <body class="exam-body no-select">
   <div class="print-redacted-message">This content is not available for printing during an active exam.</div>
@@ -20,31 +21,34 @@
   <!-- WATERMARK: pure CSS background pattern (see css/exam.css) — repeated "Nihongo Mock Test" tiled across the whole screen, panning very slowly. pointer-events:none is explicit and load-bearing (see that file's comment) — must never be able to intercept a click, no exceptions. -->
   <div class="exam-watermark no-print" id="examWatermark" aria-hidden="true"></div>
 
-  <!-- STICKY TOP BAR: section + progress + timer -->
+  <!-- STICKY TOP BAR: test title + question progress + palette/theme
+       buttons + progress bar. The timer lives in the bottom bar (on some
+       phones the fullscreen status strip covers the top); #timerDisplay
+       stays here hidden because js/exam.js still updates it. -->
   <header class="exam-topbar">
     <div class="exam-topbar-inner">
-      <span class="exam-progress-text" id="examProgressText">Question 1 / 1</span>
-      <div class="timer" id="timerDisplay" role="timer" aria-label="Time remaining">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+      <div class="exam-topbar-titles">
+        <span class="exam-test-title" id="examTestTitle">Mock Test</span>
+        <span class="exam-progress-text" id="examProgressText">Question 1 / 1</span>
+      </div>
+      <span class="exam-mode-indicator no-print" id="examModeIndicator" hidden title="Exam mode is on" aria-label="Exam mode is on">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.5 8.5 8 11 4.5-2.5 8-6 8-11V5z"/><rect x="9" y="10.5" width="6" height="5" rx="1"/><path d="M10.5 10.5V9a1.5 1.5 0 0 1 3 0v1.5"/></svg>
+      </span>
+      <div class="exam-util-actions">
+        <button type="button" class="icon-btn icon-btn-sm" id="paletteToggleBtn" aria-label="Open question palette" aria-haspopup="dialog" aria-expanded="false">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        </button>
+        <button type="button" class="icon-btn icon-btn-sm" id="examDarkModeToggle" aria-label="Toggle dark mode">
+          <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+      </div>
+      <div class="timer exam-topbar-timer" id="timerDisplay" role="timer" aria-hidden="true">
         <span id="timerText">00:00:00</span>
       </div>
     </div>
     <div class="progress-bar-track"><div class="progress-bar-fill" id="progressBarFill"></div></div>
   </header>
-
-  <div class="exam-util-row">
-    <span class="exam-test-title" id="examTestTitle">Mock Test</span>
-    <span class="exam-mode-indicator no-print" id="examModeIndicator" hidden>🔒 Exam Mode</span>
-    <div class="exam-util-actions">
-      <button type="button" class="icon-btn icon-btn-sm" id="paletteToggleBtn" aria-label="Open question palette" aria-haspopup="dialog" aria-expanded="false">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
-      </button>
-      <button type="button" class="icon-btn icon-btn-sm" id="examDarkModeToggle" aria-label="Toggle dark mode">
-        <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-        <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-      </button>
-    </div>
-  </div>
 
   <!-- SECTION PROGRESS — persistent, informational only (never clickable to jump back; locked/current/upcoming states only) -->
   <nav class="exam-section-progress" id="examSectionProgress" aria-label="Section progress"></nav>
@@ -189,16 +193,27 @@
     </div>
   </div>
 
-  <dialog id="examStartNoticeModal" class="modal">
-    <div class="modal-body">
-      <h2>🔒 Exam Mode</h2>
-      <p>During the exam:</p>
-      <ul class="exam-start-notice-list" id="examStartNoticeList"></ul>
-      <p style="font-size:0.8rem;color:var(--color-text-muted);">Exam security controls are enabled. Some operating-system features such as screenshots and screen recording may not be fully controllable by a web browser.</p>
-      <p class="exam-security-modal-error" id="startExamError" hidden>Fullscreen is required to start this exam. Please enter fullscreen and try again.</p>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-primary" id="startExamBtn">Start Exam</button>
+  <dialog id="examStartNoticeModal" class="modal exam-start-modal" aria-labelledby="examStartTitle">
+    <div class="exam-start-hero">
+      <svg class="exam-start-wave" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 24 C80 42 180 38 300 14 L300 40 L0 40Z"/></svg>
+      <div class="exam-start-hero-row">
+        <span class="exam-start-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 5v6c0 5 3.5 8.5 8 11 4.5-2.5 8-6 8-11V5z"/><rect x="9" y="10.5" width="6" height="5" rx="1"/><path d="M10.5 10.5V9a1.5 1.5 0 0 1 3 0v1.5"/></svg>
+        </span>
+        <div>
+          <h2 id="examStartTitle">Exam mode</h2>
+          <p class="exam-start-testname" id="examStartTestName"></p>
+        </div>
       </div>
+    </div>
+    <div class="modal-body exam-start-body">
+      <div class="exam-start-info" id="examStartInfo"></div>
+      <p class="exam-start-label">During the exam</p>
+      <ul class="exam-start-notice-list" id="examStartNoticeList"></ul>
+      <p class="exam-start-note">Screenshots and screen recording may not be fully blocked by the browser.</p>
+      <p class="exam-security-modal-error" id="startExamError" hidden>Fullscreen is required to start this exam. Please enter fullscreen and try again.</p>
+      <button type="button" class="btn btn-primary exam-start-btn" id="startExamBtn">Start Exam</button>
+      <p class="exam-start-foot">Opens in full screen · Good luck!</p>
     </div>
   </dialog>
 
@@ -281,6 +296,6 @@
     <p>&copy; 2026 NihongoMockTest. All rights reserved.</p>
   </footer>
 
-  <script type="module" src="js/exam.js?v=50"></script>
+  <script type="module" src="js/exam.js?v=51"></script>
 </body>
 </html>

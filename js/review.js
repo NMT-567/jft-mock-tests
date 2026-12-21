@@ -8,7 +8,7 @@ import { supabase } from "./supabaseClient.js?v=1";
 import { requireAuth } from "./auth.js?v=6";
 import { hidePageLoader, initThemeToggle, getQueryParam, initPinchZoom } from "./utils.js?v=6";
 import { loadTest } from "./loader.js?v=9";
-import { buildSharedBlock, buildQuestionBlock } from "./groupRenderer.js?v=10";
+import { buildSharedBlock, buildQuestionBlock } from "./groupRenderer.js?v=11";
 import { initContentProtection, initFullscreenGuard } from "./security.js?v=5";
 
 const els = {
