@@ -6,7 +6,7 @@
  * authorization check, just a read of whatever RLS lets through) plus
  * their own result history (spec §12).
  */
-import { requireAuth, getSession, signOut } from "./auth.js?v=5";
+import { requireAuth, getSession, signOut } from "./auth.js?v=6";
 import { supabase } from "./supabaseClient.js?v=1";
 import { hasActiveSession, loadSession, clearSession } from "./storage.js?v=10";
 import { hidePageLoader, initThemeToggle, stampYear, escapeHtml } from "./utils.js?v=6";

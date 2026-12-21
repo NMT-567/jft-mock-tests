@@ -11,7 +11,7 @@ import { ExamTimer, getTimerState, formatTime } from "./timer.js?v=5";
 import { renderPalette, updatePaletteState, computeSummary, computeGroupCompletion } from "./palette.js?v=3";
 import { bindArrowKeyNavigation, resolveJumpQuestionId, bindSwipeToClose } from "./navigation.js?v=3";
 import { saveSession, loadSession, clearSession, saveResult, startOrResumeAttempt, startFreshAttempt, submitAttemptServerSide } from "./storage.js?v=10";
-import { requireAuth } from "./auth.js?v=5";
+import { requireAuth } from "./auth.js?v=6";
 import { hidePageLoader, initThemeToggle, debounce } from "./utils.js?v=6";
 import { buildSharedBlock, buildQuestionBlock } from "./groupRenderer.js?v=10";
 import { showSubmitProgress } from "./submitProgress.js?v=1";
@@ -1260,7 +1260,7 @@ async function submitTest(isAutoSubmit = false) {
   els.confirmSubmitBtn.textContent = "Submitting…";
   // Animated "Saving → Checking → Preparing" screen while the server
   // scores the attempt; also prefetches the result page's files.
-  const progress = showSubmitProgress({ resultScript: "js/result.js?v=21", resultCss: "css/result.css?v=11" });
+  const progress = showSubmitProgress({ resultScript: "js/result.js?v=22", resultCss: "css/result.css?v=11" });
 
   const serverResult = await submitAttemptServerSide(state.attemptId, {
     answers: state.answers,

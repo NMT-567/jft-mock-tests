@@ -9,7 +9,7 @@
  * actually checks allowlist status and routes to access-denied.html if
  * needed — this page only starts the OAuth handshake.
  */
-import { getSession, signInWithGoogle } from "./auth.js?v=5";
+import { getSession, signInWithGoogle } from "./auth.js?v=6";
 import { hidePageLoader, initThemeToggle, getQueryParam } from "./utils.js?v=6";
 
 const els = {
@@ -18,6 +18,23 @@ const els = {
   loginError: document.getElementById("loginError"),
 };
 
+/**
+ * Where to go after sign-in. Only a page of THIS site is allowed
+ * (e.g. "exam.html?testId=…"); anything else (another website,
+ * "//evil.com", "javascript:") falls back to the dashboard.
+ */
+function safeRedirect() {
+  const raw = getQueryParam("redirect") || "";
+  if (!raw || /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("/") || raw.startsWith("\\")) return "index.html";
+  try {
+    const target = new URL(raw, window.location.href);
+    if (target.origin !== window.location.origin) return "index.html";
+    return raw;
+  } catch (_) {
+    return "index.html";
+  }
+}
+
 async function init() {
   initThemeToggle(els.darkModeToggle);
   els.googleSignInBtn.addEventListener("click", handleGoogleSignIn);
@@ -25,7 +42,7 @@ async function init() {
   // Returning user with a still-valid Supabase session — skip login.
   const session = await getSession();
   if (session) {
-    window.location.href = getQueryParam("redirect") || "index.html";
+    window.location.href = safeRedirect();
     return;
   }
   hidePageLoader();
@@ -35,7 +52,7 @@ async function handleGoogleSignIn() {
   els.loginError.hidden = true;
   els.googleSignInBtn.disabled = true;
   try {
-    const redirect = getQueryParam("redirect") || "index.html";
+    const redirect = safeRedirect();
     await signInWithGoogle(redirect);
     // signInWithGoogle triggers a full-page redirect to Google; nothing
     // after this line runs unless it threw before redirecting.

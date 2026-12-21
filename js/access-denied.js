@@ -6,7 +6,7 @@
  * account, or once an admin tells them they've been approved and they
  * need a fresh session to pick up the change).
  */
-import { getProfile, isAccessExpired, signOut } from "./auth.js?v=5";
+import { getProfile, isAccessExpired, signOut } from "./auth.js?v=6";
 import { hidePageLoader } from "./utils.js?v=6";
 
 const statusHeading = document.getElementById("statusHeading");

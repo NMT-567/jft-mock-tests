@@ -107,6 +107,9 @@ export function isAccessExpired(profile) {
 }
 
 function redirectToLogin() {
-  const redirect = encodeURIComponent(window.location.pathname.split("/").pop());
+  // Keep the WHOLE address (page + ?testId=… + #…), not just the page
+  // name — otherwise a shared exam link loses its test after sign-in.
+  const page = window.location.pathname.split("/").pop() || "index.html";
+  const redirect = encodeURIComponent(page + window.location.search + window.location.hash);
   window.location.href = `login.html?redirect=${redirect}`;
 }

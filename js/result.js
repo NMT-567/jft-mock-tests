@@ -9,7 +9,7 @@
  */
 import { loadResult, loadResultIfForAttempt } from "./storage.js?v=10";
 import { supabase } from "./supabaseClient.js?v=1";
-import { requireAuth } from "./auth.js?v=5";
+import { requireAuth } from "./auth.js?v=6";
 import { hidePageLoader, initThemeToggle, stampYear, getQueryParam, initPinchZoom } from "./utils.js?v=6";
 import { initContentProtection, initFullscreenGuard } from "./security.js?v=5";
 
