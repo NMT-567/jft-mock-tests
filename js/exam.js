@@ -13,7 +13,7 @@ import { bindArrowKeyNavigation, resolveJumpQuestionId, bindSwipeToClose } from 
 import { saveSession, loadSession, clearSession, saveResult, startOrResumeAttempt, startFreshAttempt, submitAttemptServerSide } from "./storage.js?v=10";
 import { requireAuth } from "./auth.js?v=6";
 import { hidePageLoader, initThemeToggle, debounce } from "./utils.js?v=6";
-import { buildSharedBlock, buildQuestionBlock } from "./groupRenderer.js?v=11";
+import { buildSharedBlock, buildQuestionBlock } from "./groupRenderer.js?v=12";
 import { showSubmitProgress } from "./submitProgress.js?v=1";
 import { renderPastResults } from "./pastResults.js?v=1";
 

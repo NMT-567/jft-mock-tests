@@ -289,3 +289,7 @@ html[data-theme="dark"] .exam-body .palette-item.status-visited { background: #3
 .exam-body .legend-visited { background: #f59e0b; }
 .exam-body .legend-answered { background: var(--color-primary); }
 .exam-body .palette-search .text-input { border-radius: 12px; border-color: var(--color-border); background: var(--color-surface-alt); }
+
+/* Brand line added under questions that don't already have one —
+   looks the same as the line typed into JFT questions. */
+.question-brand-line { margin: 6px 0 0; font: inherit; color: inherit; }

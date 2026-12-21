@@ -168,6 +168,16 @@ export function buildQuestionBlock(q, orderNumber, group, options = {}) {
   const text = document.createElement("div");
   text.className = "question-text";
   text.innerHTML = renderRichText(questionText);
+  // Brand line under every question. Many JFT questions already carry
+  // "🟣NihongoMockTest🟣" in their own text; questions without it (e.g.
+  // SSW skills imports) get the same line added here, display only —
+  // the stored question text is never changed.
+  if (!/nihongo\s*mock\s*test/i.test(questionText)) {
+    const brand = document.createElement("p");
+    brand.className = "question-brand-line";
+    brand.textContent = "🟣NihongoMockTest🟣";
+    text.appendChild(brand);
+  }
   card.appendChild(text);
 
   const optionsList = document.createElement("div");
