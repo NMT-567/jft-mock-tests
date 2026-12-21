@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="css/style.css?v=9" />
 <link rel="stylesheet" href="css/exam.css?v=20" />
 <link rel="stylesheet" href="css/responsive.css?v=6" />
-<link rel="stylesheet" href="css/brand.css?v=2" />
+<link rel="stylesheet" href="css/brand.css?v=3" />
 </head>
 <body class="exam-body no-select">
   <div class="print-redacted-message">This content is not available for printing during an active exam.</div>
@@ -194,7 +194,7 @@
   </div>
 
   <dialog id="examStartNoticeModal" class="modal exam-start-modal" aria-labelledby="examStartTitle">
-    <div class="exam-start-hero">
+    <div class="exam-start-hero" tabindex="-1" autofocus>
       <svg class="exam-start-wave" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 24 C80 42 180 38 300 14 L300 40 L0 40Z"/></svg>
       <div class="exam-start-hero-row">
         <span class="exam-start-icon" aria-hidden="true">
@@ -210,7 +210,6 @@
       <div class="exam-start-info" id="examStartInfo"></div>
       <p class="exam-start-label">During the exam</p>
       <ul class="exam-start-notice-list" id="examStartNoticeList"></ul>
-      <p class="exam-start-note">Screenshots and screen recording may not be fully blocked by the browser.</p>
       <p class="exam-security-modal-error" id="startExamError" hidden>Fullscreen is required to start this exam. Please enter fullscreen and try again.</p>
       <button type="button" class="btn btn-primary exam-start-btn" id="startExamBtn">Start Exam</button>
       <p class="exam-start-foot">Opens in full screen · Good luck!</p>
