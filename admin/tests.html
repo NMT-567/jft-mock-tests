@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="../css/style.css?v=9" />
 <link rel="stylesheet" href="css/style.css?v=5" />
 <link rel="stylesheet" href="css/responsive.css?v=5" />
+<link rel="stylesheet" href="css/lists.css?v=1" />
 </head>
 <body>
   <div class="page-loader" id="pageLoader" aria-hidden="true"><div class="spinner"></div></div>
@@ -30,14 +31,15 @@
   <main class="container dashboard-main" id="mainContent">
     <div class="admin-header">
       <div>
-        <h1 class="admin-header-title">JFT Mock Tests</h1>
+        <h1 class="admin-header-title">Mock Tests</h1>
         <p class="admin-header-subtitle">Tests published from the local editor (see editor.html's "Publish to Supabase"). This does not replace the local editor — edit content there, publish here.</p>
       </div>
     </div>
 
-    <div style="display:flex; gap:12px; align-items:center; margin-bottom:16px;">
-      <input type="text" id="testSearchInput" class="text-input" placeholder="Search tests…" style="max-width:320px;" />
+    <div class="list-toolbar">
+      <input type="search" id="testSearchInput" class="text-input" placeholder="Search tests…" aria-label="Search tests" />
     </div>
+    <div class="cat-tabs" id="testsCategoryTabs" hidden></div>
 
     <table class="admin-table" style="width:100%; border-collapse:collapse;">
       <thead>
@@ -51,6 +53,7 @@
       </thead>
       <tbody id="testsTableBody"></tbody>
     </table>
+    <p id="testsNoMatch" class="list-empty-note" hidden></p>
     <p id="testsEmptyState" hidden style="color: var(--color-text-muted); margin-top:16px;">
       Nothing published yet — open a test in the <a href="index.html">local editor</a> and click "Publish to Supabase".
     </p>
@@ -92,9 +95,9 @@
   </dialog>
 
   <footer class="site-footer">
-    <p>&copy; <span id="year"></span> Nihongo Mock Test Admin.</p>
+    <p>&copy; 2026 NihongoMockTest. All rights reserved.</p>
   </footer>
 
-  <script type="module" src="js/tests.js?v=5"></script>
+  <script type="module" src="js/tests.js?v=7"></script>
 </body>
 </html>

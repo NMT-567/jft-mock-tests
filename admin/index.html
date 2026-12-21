@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="../css/style.css?v=9" />
 <link rel="stylesheet" href="css/style.css?v=5" />
 <link rel="stylesheet" href="css/responsive.css?v=5" />
+<link rel="stylesheet" href="css/lists.css?v=1" />
 </head>
 <body>
   <div class="page-loader" id="pageLoader" aria-hidden="true"><div class="spinner"></div></div>
@@ -85,6 +86,12 @@
 
     <div id="recentTestsSection">
       <h2 class="section-heading">Recent Tests</h2>
+      <div class="list-toolbar">
+        <input type="search" id="recentSearchInput" class="text-input" placeholder="Search tests…" aria-label="Search tests" />
+        <span class="list-toolbar-spacer"></span>
+        <button type="button" class="btn btn-ghost" id="cleanupEmptyBtn" hidden></button>
+      </div>
+      <div class="cat-tabs" id="recentCategoryTabs" hidden></div>
       <div class="recent-tests-list" id="recentTestsList"></div>
     </div>
 
@@ -123,9 +130,9 @@
   </dialog>
 
   <footer class="site-footer">
-    <p>&copy; <span id="year"></span> Nihongo Mock Test Admin.</p>
+    <p>&copy; 2026 NihongoMockTest. All rights reserved.</p>
   </footer>
 
-  <script type="module" src="js/app.js?v=5"></script>
+  <script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>

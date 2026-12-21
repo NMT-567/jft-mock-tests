@@ -1,0 +1,64 @@
+/* =========================================================
+   Category tabs, search toolbar and badges for admin test lists
+   (index.html "Recent Tests", tests.html "Mock Tests").
+   Relies on design tokens from ../css/style.css.
+   ========================================================= */
+
+.list-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.list-toolbar .text-input { max-width: 320px; flex: 1 1 220px; }
+.list-toolbar .list-toolbar-spacer { flex: 1 1 auto; }
+
+.cat-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.cat-tab {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 7px 14px;
+  font: inherit; font-size: 0.85rem; font-weight: 700;
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.cat-tab:hover { border-color: var(--color-primary); color: var(--color-text); }
+.cat-tab.active { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.cat-tab-count {
+  font-size: 0.75rem; min-width: 20px; padding: 1px 7px;
+  border-radius: 999px; text-align: center;
+  background: var(--color-surface-alt); color: var(--color-text-muted);
+}
+.cat-tab.active .cat-tab-count { background: rgba(255, 255, 255, 0.25); color: #fff; }
+
+/* Category badge — 6 color slots, readable in light and dark mode. */
+.cat-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem; font-weight: 700; line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.cat-0 { background: rgba(30, 136, 229, 0.14); color: #1e6fc0; }
+.cat-1 { background: rgba(230, 126, 34, 0.16); color: #b85c00; }
+.cat-2 { background: rgba(46, 160, 90, 0.16); color: #1d7a43; }
+.cat-3 { background: rgba(142, 68, 173, 0.15); color: #7b3aa0; }
+.cat-4 { background: rgba(214, 48, 49, 0.14); color: #b3262a; }
+.cat-5 { background: rgba(0, 150, 160, 0.15); color: #00727a; }
+.cat-gen { background: rgba(120, 130, 145, 0.16); color: #5b6472; }
+html[data-theme="dark"] .cat-gen { color: #aab3c0; }
+html[data-theme="dark"] .cat-0 { color: #7cb9f5; }
+html[data-theme="dark"] .cat-1 { color: #f5b36b; }
+html[data-theme="dark"] .cat-2 { color: #7bd69e; }
+html[data-theme="dark"] .cat-3 { color: #cf9ae8; }
+html[data-theme="dark"] .cat-4 { color: #f28b8d; }
+html[data-theme="dark"] .cat-5 { color: #6fd3da; }
+
+/* Recent Tests rows: badge + sections line */
+.recent-test-meta .cat-badge { margin-right: 6px; }
+.recent-test-sections { color: var(--color-text-muted); font-size: 0.78rem; margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-test-row.is-empty { border-style: dashed; }
+.recent-test-row.is-empty .recent-test-title { color: var(--color-text-muted); }
+
+.list-empty-note { color: var(--color-text-muted); font-size: 0.9rem; padding: 16px; text-align: center; }
+
+/* Mock Tests table: badge under the title */
+.admin-table .cat-badge { margin-top: 4px; }

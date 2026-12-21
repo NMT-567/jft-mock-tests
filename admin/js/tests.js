@@ -10,6 +10,7 @@ import { supabase } from "../../js/supabaseClient.js?v=1";
 import { listSupabaseTests, setTestStatus, deleteSupabaseTest } from "./publish.js?v=5";
 import { hidePageLoader, initThemeToggle, stampYear } from "../../js/utils.js?v=6";
 import { showToast, confirmDialog } from "./components.js?v=3";
+import { categoryBadge, loadSavedTab, renderCategoryTabs, inTab } from "./categoryTabs.js?v=1";
 
 const els = {
   mainContent: document.getElementById("mainContent"),
@@ -17,6 +18,8 @@ const els = {
   testSearchInput: document.getElementById("testSearchInput"),
   testsTableBody: document.getElementById("testsTableBody"),
   testsEmptyState: document.getElementById("testsEmptyState"),
+  testsCategoryTabs: document.getElementById("testsCategoryTabs"),
+  testsNoMatch: document.getElementById("testsNoMatch"),
   previewAsDialog: document.getElementById("previewAsDialog"),
   previewAsSelect: document.getElementById("previewAsSelect"),
   cancelPreviewAsBtn: document.getElementById("cancelPreviewAsBtn"),
@@ -32,6 +35,8 @@ const els = {
 let allTests = [];
 let allUsers = [];
 let previewAsTestId = null;
+const TAB_STORAGE_KEY = "nmt_admin_tests_tab";
+let activeTab = loadSavedTab(TAB_STORAGE_KEY);
 
 async function init() {
   stampYear();
@@ -83,8 +88,20 @@ function bindEvents() {
 
 function render() {
   const term = els.testSearchInput.value.trim().toLowerCase();
-  const filtered = allTests.filter((t) => !term || t.title.toLowerCase().includes(term));
+  activeTab = renderCategoryTabs(els.testsCategoryTabs, {
+    items: allTests,
+    getCategory: (t) => t.category_name,
+    active: activeTab,
+    storageKey: TAB_STORAGE_KEY,
+    onChange: (tab) => { activeTab = tab; render(); },
+  });
+  const filtered = allTests.filter((t) =>
+    inTab(activeTab, t.category_name) &&
+    (!term || `${t.title || ""} ${t.category_name || ""}`.toLowerCase().includes(term))
+  );
   els.testsEmptyState.hidden = allTests.length > 0;
+  els.testsNoMatch.hidden = allTests.length === 0 || filtered.length > 0;
+  els.testsNoMatch.textContent = term ? `No tests match "${els.testSearchInput.value.trim()}".` : "No tests in this category.";
   els.testsTableBody.innerHTML = "";
 
   filtered.forEach((test) => {
@@ -95,7 +112,7 @@ function render() {
     tr.innerHTML = `
       <td style="padding:10px 8px;">
         <div>${escapeHtml(test.title)}</div>
-        <div style="color:var(--color-text-muted); font-size:0.8rem;">${escapeHtml(test.category_name || "")}</div>
+        <div class="cat-badge-slot"></div>
       </td>
       <td style="padding:10px 8px;">${test.total_questions || "—"}</td>
       <td style="padding:10px 8px;">${test.total_points || "—"}</td>
@@ -114,6 +131,7 @@ function render() {
       </td>
     `;
 
+    tr.querySelector(".cat-badge-slot").appendChild(categoryBadge(test.category_name));
     tr.querySelector(".copy-link-btn").addEventListener("click", () => copyLinkDirect(test));
     tr.querySelector(".share-btn").addEventListener("click", () => openShareDialog(test));
     tr.querySelector(".preview-btn").addEventListener("click", () => {
@@ -145,11 +163,11 @@ function buildShareLink(test) {
   // Links then show the TEST NAME in WhatsApp/Messenger previews and send
   // real visitors on to the same exam.html page below. Left empty, this
   // falls back to the direct exam.html link exactly as before.
-  const SHARE_WORKER_URL = "https://nmt-share.sumanray445566.workers.dev/";
+  const SHARE_WORKER_URL = "https://nmt-share.sumanray445566.workers.dev";
   if (SHARE_WORKER_URL) {
-    return `${SHARE_WORKER_URL.replace(/\/$/, "")}/?t=${encodeURIComponent(test.id)}`;
+    return `${SHARE_WORKER_URL.replace(/\/$/, "")}/?t=${encodeURIComponent(test.id)}&v=2`;
   }
-  return new URL(`../exam.html?testId=${encodeURIComponent(test.id)}&v=2`, window.location.href).href;
+  return new URL(`../exam.html?testId=${encodeURIComponent(test.id)}`, window.location.href).href;
 }
 
 function openShareDialog(test) {
